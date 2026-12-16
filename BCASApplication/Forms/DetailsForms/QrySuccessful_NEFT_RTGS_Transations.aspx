@@ -10,7 +10,28 @@
     </tr>
     <tr>
         <td align="center"  >
-            &nbsp;</td>
+            <table>
+                <tr id="trSpons" runat="server" visible="true">
+    <td width="30%">
+        <asp:Label ID="lblSpons" runat="server"
+            Text="Payee Organisation"></asp:Label></td>
+    <td width="70%">
+        <asp:DropDownList ID="ddlPayeeOrganisation" runat="server" Width="300px" DataTextField="Payee_Organisation_Name"
+            DataValueField="Payee_Organisation_Code"
+            AppendDataBoundItems="True"
+            AutoPostBack="True"
+            OnSelectedIndexChanged="ddlPayeeOrganisation_SelectedIndexChanged">
+            <asp:ListItem Value="0">--Select Paying Organisation--</asp:ListItem>
+            <asp:ListItem Value="999999">GET ALL ORGANISATIONS</asp:ListItem>
+        </asp:DropDownList>
+
+    </td>
+    <td>
+        <asp:Button ID="btnSubmit" runat="server" Text="Submit" OnClick="btnSubmit_Click" />
+    </td>
+</tr>
+            </table>
+        </td>
     </tr>
     <tr>
         <td align="center"  >
@@ -91,18 +112,24 @@
             <asp:SqlDataSource ID="SqlDataSource1" runat="server" 
                 ConnectionString="<%$ ConnectionStrings:BCASConnectionString %>" 
                 SelectCommand="SELECT Rtgs_Neft_Details.UTR_Number,Rtgs_Neft_Details.Sender_Name,Rtgs_Neft_Details.Amount ,convert(varchar(10),Rtgs_Neft_Details.Transaction_date,105) TransationDate,
-Payee_Organisation_Master.Payee_Organisation_Name ,Sponsoring_Organisation_Master.Organisation_Name Sponsoring_Organisation,
-Rtgs_Neft_Details.Verified, convert(varchar(10),Rtgs_Neft_Details.Verifying_Date,105)Verifying_Date,Rtgs_Neft_Details.Verified_By 
-from Rtgs_Neft_Details 
-INNER JOIN Sponsoring_Organisation_Master on
-Rtgs_Neft_Details.Sponsoring_Organisation_Code =Sponsoring_Organisation_Master.Organisation_Code 
-INNER JOIN Payee_Organisation_Master on
-Rtgs_Neft_Details.Payee_Organisation_Code =Payee_Organisation_Master.Payee_Organisation_Code 
-WHERE Verified ='Y' 
-order by Rtgs_Neft_Details.Transaction_date">
+                                Payee_Organisation_Master.Payee_Organisation_Name ,Sponsoring_Organisation_Master.Organisation_Name Sponsoring_Organisation,
+                                Rtgs_Neft_Details.Verified, convert(varchar(10),Rtgs_Neft_Details.Verifying_Date,105)Verifying_Date,Rtgs_Neft_Details.Verified_By 
+                                from Rtgs_Neft_Details 
+                                INNER JOIN Sponsoring_Organisation_Master on
+                                Rtgs_Neft_Details.Sponsoring_Organisation_Code =Sponsoring_Organisation_Master.Organisation_Code 
+                                INNER JOIN Payee_Organisation_Master on
+                                Rtgs_Neft_Details.Payee_Organisation_Code =Payee_Organisation_Master.Payee_Organisation_Code 
+                                WHERE Verified ='Y'  and Payee_Organisation_Master.Payee_Organisation_Code=@OrgId
+                                order by Rtgs_Neft_Details.Transaction_date desc">
+                <SelectParameters>
+        <asp:ControlParameter 
+            Name="OrgId" 
+            ControlID="ddlPayeeOrganisation" 
+            PropertyName="SelectedValue" 
+            Type="Int32" />
+    </SelectParameters>
             </asp:SqlDataSource>
         </td>
     </tr>
     </table> 
 </asp:Content>
-

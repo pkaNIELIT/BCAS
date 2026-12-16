@@ -179,12 +179,21 @@
 
                     <div id="ScroolDiv" style="overflow: scroll; height: 500px; width: 1250px;">
 
+                        <%--For Task : 4 August 2026
+                            BCAS – Generate Demand Note: 
+                            While generating the Demand Note, the candidate list should be displayed on a single page 
+                            instead of being split across multiple pages. During the meeting held between NIELIT and IndiGo, 
+                            IndiGo raised the issue that when the number of candidates is large, they are unable to select 
+                            all candidates at once. As a result, they are compelled to make partial payments.
+
+                            Changed: AllowPaging from True to False, Removed PageSize="250" and OnPageIndexChanging="OnPaging"
+                        --%>
                         <asp:GridView ID="gvAll" runat="server"
                             AutoGenerateColumns="False" Font-Names="Arial"
                             Font-Size="11pt" AlternatingRowStyle-BackColor="#C2D69B"
-                            HeaderStyle-BackColor="green" AllowPaging="True"
-                            PageSize="250"
-                            OnPageIndexChanging="OnPaging" DataKeyNames="Registration_Number,Schedule_ID"
+                            HeaderStyle-BackColor="green" 
+                            AllowPaging="False"
+                            DataKeyNames="Registration_Number,Schedule_ID"
                             EmptyDataText="No record found." SelectedIndex="0" ForeColor="#333333"
                             Caption="Candidates For BCAS DEMAND NOTE GENERATION" CaptionAlign="Top">
 
@@ -292,7 +301,6 @@
            NavigateUrl="~/Forms/DetailsForms/Default.aspx" Text="asdf" />
                                 --%>
                             </Columns>
-
                             <FooterStyle BackColor="#990000" />
 
                             <HeaderStyle BackColor="#990000" ForeColor="White"></HeaderStyle>

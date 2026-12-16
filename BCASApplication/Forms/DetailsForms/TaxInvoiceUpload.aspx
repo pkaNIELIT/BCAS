@@ -86,7 +86,7 @@
         </tr>
         <tr>
             <td align="center">
-                <asp:Label ID="lblHeading" runat="server" Font-Bold="True" ForeColor="#990000" Text="Course-wise Payment Details / Tax Invoice Upload / Download"></asp:Label>
+                <asp:Label ID="lblHeading" runat="server" Font-Bold="True" ForeColor="#990000" Text="Tax Invoice Upload"></asp:Label>
             </td>
         </tr>
         <tr>
@@ -102,8 +102,7 @@
                                 <asp:ListItem Value="0">--All Course Schedules--</asp:ListItem>
                             </asp:DropDownList>
                             <br />
-                            <asp:Label ID="lblScheduleHint" runat="server" ForeColor="#663300" Font-Italic="True"
-                                Text="Tip: pick a specific Course Schedule (not 'All') before uploading, so the invoice is filed against the right schedule."></asp:Label>
+                            <asp:Label ID="lblScheduleHint" runat="server" ForeColor="#663300" Font-Italic="True"></asp:Label>
                         </td>
                     </tr>
                     <tr bgcolor="#ffcccc">

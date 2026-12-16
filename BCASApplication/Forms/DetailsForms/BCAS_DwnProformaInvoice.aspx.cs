@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Configuration;
 using System.Data;
@@ -162,16 +162,15 @@ public partial class Forms_DetailsForms_BCAS_DwnProformaInvoice : System.Web.UI.
             Organisation = Convert.ToInt32(ddlBillerOrganisation.SelectedValue);
 
             if(sponsor<=0 )
-            {
-                ShowAlertMessage("Please select a valid sponsoring organisation.");
-                return;
-            }
-            if (Organisation <= 0)
-            {
-                ShowAlertMessage("Please select a valid Payee organisation.");
-                return;
-            }
-
+ {
+     ShowAlertMessage("Please select a valid sponsoring organisation.");
+     return;
+ }
+ if (Organisation <= 0)
+ {
+     ShowAlertMessage("Please select a valid Payee organisation.");
+     return;
+ }
             demandnoteid = Convert.ToInt32(ddlDemandNote.SelectedValue);
             createdby = Session["UserId"].ToString();
             using (DataTable dt = objBCAS.GetProformaInvoiceData(sponsor,scheduleID, Organisation, demandnoteid, createdby))
@@ -597,7 +596,7 @@ public partial class Forms_DetailsForms_BCAS_DwnProformaInvoice : System.Web.UI.
                 using (SqlCommand cmd = new SqlCommand())
                 {
                     //cmd.CommandText = "SELECT ID, 'DemandNoteId - '+ cast ( ID as varchar) + '; ( Date - ' +  CONVERT(varchar,date,105) +'; #Candidates - '+ CAST(NoOfCandidates as varchar)+'; FeeAmount - '+ CAST(Amount as varchar) +' )' as IDDateCountAmt   FROM Demand_Note where Schedule_ID=@ScheduleID and Online_Transaction_ID is null and ID in (select Demand_Note_ID from NOMINATIONS_FOR_COURSES where Biller_OrgCode =@OrgID)";
-                    cmd.CommandText = "SELECT ID, 'DemandNoteId - '+ cast ( ID as varchar) + '; ( Date - ' +  CONVERT(varchar,date,105) +'; #Candidates - '+  ";
+                    cmd.CommandText ="SELECT ID, 'DemandNoteId - '+ cast ( ID as varchar) + '; ( Date - ' +  CONVERT(varchar,date,105) +'; #Candidates - '+  ";
                     cmd.CommandText +="CAST(NoOfCandidates as varchar)+'; FeeAmount - '+ CAST(Amount as varchar) +' )' as IDDateCountAmt   FROM Demand_Note ";
                     cmd.CommandText += "where Schedule_ID=@ScheduleID and Online_Transaction_ID is null and ID in (select Demand_Note_ID from NOMINATIONS_FOR_COURSES n, ";
                     cmd.CommandText += "Candidate_Registration_Screeners c, Course_Schedule cs where c.BillerOrganisation_Code =@OrgID ";

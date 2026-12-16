@@ -158,11 +158,10 @@ public partial class Forms_DetailsForms_BCAS_TaxInvoice : System.Web.UI.Page
     {
         try
         {
-            int sponsor, scheduleID, Organisation, demandnoteid;
+            int scheduleID, Organisation, demandnoteid;
              string createdby = "";
             Boolean dflag = false;
             scheduleID = Convert.ToInt32(ddlSchedule.SelectedValue);
-            sponsor = Convert.ToInt32(ddlOrganisation.SelectedValue);
             Organisation = Convert.ToInt32(ddlBillerOrganisation.SelectedValue);
             //demandnoteid = Convert.ToInt32(ddlDemandNote.SelectedValue);
             createdby = Session["UserId"].ToString();
@@ -196,7 +195,7 @@ public partial class Forms_DetailsForms_BCAS_TaxInvoice : System.Web.UI.Page
                     {
                         demandnoteid = Convert.ToInt32(row["ID"].ToString());
                         //demandnoteid = 72;
-                        using (DataTable dt = objBCAS.GetProformaInvoiceData(sponsor, scheduleID, Organisation, demandnoteid, createdby))  // Fixed: Added missing 'sponsor' parameter
+                        using (DataTable dt = objBCAS.GetProformaInvoiceData(scheduleID, Organisation, demandnoteid, createdby))
                         {
                             if (dt.Rows.Count > 0)
                             {
