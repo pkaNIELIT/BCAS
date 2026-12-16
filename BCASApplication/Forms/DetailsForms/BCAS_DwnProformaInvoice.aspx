@@ -1,4 +1,4 @@
-﻿<%@ Page Language="C#" MasterPageFile="~/MasterPage.master" AutoEventWireup="true" CodeFile="BCAS_DwnProformaInvoice.aspx.cs" Inherits="Forms_DetailsForms_BCAS_DwnProformaInvoice" Culture="en-GB" Title="BCAS_Download_Proforma_Invoice" %>
+<%@ Page Language="C#" MasterPageFile="~/MasterPage.master" AutoEventWireup="true" CodeFile="BCAS_DwnProformaInvoice.aspx.cs" Inherits="Forms_DetailsForms_BCAS_DwnProformaInvoice" Culture="en-GB" Title="BCAS_Download_Proforma_Invoice" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
     
@@ -132,9 +132,9 @@ function checkAll(objRef)
                     <td width="70%">
             <asp:DropDownList ID="ddlOrganisation" runat="server" Width="535px" DataTextField="Organisation_Name" 
                 DataValueField="Organisation_Code" 
-                AutoPostBack="False" 
+                AutoPostBack="True" 
                 onselectedindexchanged="ddlOrganisation_SelectedIndexChanged" 
-                AppendDataBoundItems="True"  Enabled="false" Visible="true" >               
+                AppendDataBoundItems="True"  Enabled="true" Visible="true" >               
                 <asp:ListItem Value="0">Select Sponsoring Organisation</asp:ListItem>
             </asp:DropDownList>
                     </td>

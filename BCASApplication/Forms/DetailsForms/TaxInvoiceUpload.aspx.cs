@@ -11,34 +11,6 @@ using System.Web.UI;
 using System.Web.UI.WebControls;
 using BCASClassLibrary;
 
-/*
- * ============================================================================
- *  MERGED PAGE: Tax Invoice Upload (Admin only) + Download (Admin & Payee)
- *  
- *  Role-based access:
- *  - ADMIN: Can upload AND download tax invoices
- *  - PAYEE: Can only download tax invoices (no upload access)
- *  - Other roles: No access to this page
- *  
- *  Data source: dbo.GetCourseWisePaymentDetails (your existing proc). Per the
- *  accompanying SQL script, that proc now self-maintains a tracking table -
- *  dbo.CourseWisePaymentInvoiceStatus - on every call:
- *    1. Creates the table if it doesn't exist yet.
- *    2. Syncs/upserts it from the live payment join (payment columns only).
- *    3. Returns the role-scoped, filtered rows from that table, including
- *       two columns the live join doesn't have: InvoiceUploadFile and
- *       Upload_Status ('Uploaded' / 'Not Uploaded').
- *  Only SaveSignedTaxInvoiceFile (called from UploadInvoice below) is ever
- *  allowed to change InvoiceUploadFile / Upload_Status - that's the
- *  "loop back" the table gives us across postbacks and page loads.
- *
- *  Upload always writes to, and Download always reads from, the SAME
- *  deterministic path (BuildInvoiceRelativeFolder / BuildInvoiceFileName
- *  below) - so there's no separate lookup and no chance the two ever point
- *  at different files.
- * ============================================================================
- */
-
 public partial class Forms_DetailsForms_TaxInvoiceUpload : System.Web.UI.Page
 {
     private const string PaymentDetailsViewStateKey = "TaxInvoiceUploadDetails";
@@ -46,6 +18,7 @@ public partial class Forms_DetailsForms_TaxInvoiceUpload : System.Web.UI.Page
 
     private bool isAdminRole = false;
     private bool isPayeeRole = false;
+    private bool isFinanceRole = false;
 
     protected void Page_Load(object sender, EventArgs e)
     {
@@ -58,9 +31,10 @@ public partial class Forms_DetailsForms_TaxInvoiceUpload : System.Web.UI.Page
         string roleName = GetPaymentRoleName();
         isAdminRole = roleName.ToUpperInvariant().Contains("ADMIN");
         isPayeeRole = roleName.ToUpperInvariant().Contains("PAYEE");
+        isFinanceRole = roleName.ToUpperInvariant().Contains("FINANCE");
 
-        // Only Admin and Payee can access this page
-        if (!isAdminRole && !isPayeeRole)
+        // Only Admin, Payee, and Finance can access this page
+        if (!isAdminRole && !isPayeeRole && !isFinanceRole)
         {
             Response.Redirect("~/Home.aspx");
             return;
@@ -127,16 +101,16 @@ public partial class Forms_DetailsForms_TaxInvoiceUpload : System.Web.UI.Page
             lblUploadStatus.ForeColor = hasInvoice ? System.Drawing.Color.Green : System.Drawing.Color.Red;
         }
 
-        // UPLOAD: Only ADMIN can see upload section
+        // UPLOAD: Only ADMIN and FINANCE can see upload section
         if (pnlUploadSection != null)
         {
-            pnlUploadSection.Visible = isAdminRole;
+            pnlUploadSection.Visible = isAdminRole || isFinanceRole;
         }
 
-        // DOWNLOAD: Both ADMIN and PAYEE can see download section
+        // DOWNLOAD: ADMIN, PAYEE, and FINANCE can see download section
         if (pnlDownloadSection != null)
         {
-            pnlDownloadSection.Visible = isAdminRole || isPayeeRole;
+            pnlDownloadSection.Visible = isAdminRole || isPayeeRole || isFinanceRole;
         }
 
         // Download button availability (for both Admin and Payee)
@@ -192,8 +166,8 @@ public partial class Forms_DetailsForms_TaxInvoiceUpload : System.Web.UI.Page
                 ShowReceipt(matchedRow);
                 break;
             case "UploadInvoice":
-                // Only ADMIN can upload
-                if (!isAdminRole)
+                // Only ADMIN and FINANCE can upload
+                if (!isAdminRole && !isFinanceRole)
                 {
                     lbl_ErrorMsg.ForeColor = System.Drawing.Color.Red;
                     lbl_ErrorMsg.Text = "You do not have permission to upload invoices.";
@@ -202,8 +176,8 @@ public partial class Forms_DetailsForms_TaxInvoiceUpload : System.Web.UI.Page
                 UploadInvoice(e, matchedRow);
                 break;
             case "DownloadInvoice":
-                // Both ADMIN and PAYEE can download
-                if (!isAdminRole && !isPayeeRole)
+                // ADMIN, PAYEE, and FINANCE can download
+                if (!isAdminRole && !isPayeeRole && !isFinanceRole)
                 {
                     lbl_ErrorMsg.ForeColor = System.Drawing.Color.Red;
                     lbl_ErrorMsg.Text = "You do not have permission to download invoices.";
@@ -251,9 +225,7 @@ ORDER BY Course_Schedule.Schedule_ID DESC", con))
     }
 
     /// <summary>
-    /// Calls dbo.GetPaymentDetailsForTaxInvoice proc which returns payment details
-    /// along with InvoiceUploadFile and Upload_Status columns from the
-    /// CourseWisePaymentInvoiceStatus tracking table.
+    /// Calls dbo.GetCourseWisePaymentDetails proc which returns payment details.
     /// </summary>
     private DataTable GetCourseWisePaymentDetails(string roleName, int organisationCode, int scheduleId)
     {
@@ -262,7 +234,7 @@ ORDER BY Course_Schedule.Schedule_ID DESC", con))
 
         using (SqlConnection conn = new SqlConnection(constr))
         {
-            using (SqlCommand cmd = new SqlCommand("GetPaymentDetailsForTaxInvoice", conn))
+            using (SqlCommand cmd = new SqlCommand("GetCourseWisePaymentDetails", conn))
             {
                 cmd.CommandType = CommandType.StoredProcedure;
                 cmd.Parameters.AddWithValue("@RoleName", roleName);
@@ -273,7 +245,7 @@ ORDER BY Course_Schedule.Schedule_ID DESC", con))
 
                 using (SqlDataAdapter adapter = new SqlDataAdapter(cmd))
                 {
-                    adapter.Fill(dt);
+                        adapter.Fill(dt);
                 }
             }
         }
@@ -333,8 +305,6 @@ ORDER BY Course_Schedule.Schedule_ID DESC", con))
 
     private string GetPaymentRoleName()
     {
-        // Same logic as the real GetPaymentRoleName() in CourseWisePaymentDetails.aspx.cs.
-        // See the OPEN ITEM note at the top of this file re: Finance role.
         string[] roles = Roles.GetRolesForUser();
         string roleList = String.Join(",", roles).ToUpperInvariant();
 
@@ -348,7 +318,12 @@ ORDER BY Course_Schedule.Schedule_ID DESC", con))
             return "SPONSORING";
         }
 
-        // Admin and Finance both fall here for now.
+        if (roleList.Contains("FINANCE"))
+        {
+            return "FINANCE";
+        }
+
+        // Admin falls here
         return "ADMIN";
     }
 
@@ -389,7 +364,7 @@ ORDER BY Course_Schedule.Schedule_ID DESC", con))
                 return;
             }
 
-            const int maxSizeBytes = 10 * 1024 * 1024; // 10 MB
+            const int maxSizeBytes = 10 * 1024 * 1024; // 10 MB        // File size limit for upload is set to 10 MB. If the file size exceeds this limit, an error message is displayed.
             if (fuInvoice.PostedFile.ContentLength > maxSizeBytes)
             {
                 lbl_ErrorMsg.Text = "File size must not exceed 10 MB.";

@@ -163,7 +163,7 @@
     
 </asp:Content>
 <asp:Content ID="Content2" ContentPlaceHolderID="ContentPlaceHolder1" Runat="Server">
-    &nbsp;<table width="100%" align="center" >
+    <table width="100%" align="center" >
     <tr>
         <td colspan="2" align="center"  >
             &nbsp;</td>
