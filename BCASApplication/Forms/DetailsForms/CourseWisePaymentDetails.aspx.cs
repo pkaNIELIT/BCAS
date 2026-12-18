@@ -16,6 +16,7 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
     private bool _exportingExcel = false;
     private bool? _isFinanceUser = null;   // remembers the answer so we ask "is this finance?" only once
 
+
     // True when the logged-in person is FINANCE (they may only LOOK, not verify)
 
 
@@ -33,6 +34,51 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
         }
     }
 
+    private T FindControlDeep<T>(Control root, string id) where T : Control
+    {
+        if (root == null)
+        {
+            return null;
+        }
+
+        Control direct = root.FindControl(id);
+        if (direct is T)
+        {
+            return (T)direct;
+        }
+
+        foreach (Control child in root.Controls)
+        {
+            T found = FindControlDeep<T>(child, id);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private T RequireControl<T>(string id) where T : Control
+    {
+        T control = FindControlDeep<T>(this, id);
+        if (control == null)
+        {
+            throw new InvalidOperationException("Control not found: " + id);
+        }
+
+        return control;
+    }
+
+    private Panel CandidatePanel { get { return RequireControl<Panel>("pnlCandidates"); } }
+    private Label CandidateMessageLabel { get { return RequireControl<Label>("lblCandMsg"); } }
+    private Label CandidateTitleLabel { get { return RequireControl<Label>("lblCandTitle"); } }
+    private Button CandidateSelectAllButton { get { return RequireControl<Button>("btnCandSelectAll"); } }
+    private Button CandidateClearAllButton { get { return RequireControl<Button>("btnCandClearAll"); } }
+    private Button CandidateSaveButton { get { return RequireControl<Button>("btnCandSave"); } }
+    private GridView CandidateGrid { get { return RequireControl<GridView>("grdCandidates"); } }
+    private HiddenField SelectedTransactionField { get { return RequireControl<HiddenField>("hfSelectedTransaction"); } }
+
     // Makes sure the page has a ScriptManager (needed for the in-place refresh).
     // If the master page already has one, nothing is added.
     protected void Page_Init(object sender, EventArgs e)
@@ -41,7 +87,8 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
         {
             Page.Form.Controls.AddAt(0, new ScriptManager());
         }
-    }
+
+        }
 
     // The "Number of Candidates" link downloads an Excel file, which cannot happen inside an in-place refresh,
     // so that link is registered to do a normal postback.
@@ -93,7 +140,7 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
     {
         lbl_ErrorMsg.Text = string.Empty;
         pnlReceipt.Visible = false;
-        pnlCandidates.Visible = false;
+        CandidatePanel.Visible = false;
         BindPaymentDetails(null, null);
     }
 
@@ -103,7 +150,7 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
         lbl_ErrorMsg.Text = string.Empty;
         grdPaymentDetails.Visible = false;
         pnlReceipt.Visible = false;
-        pnlCandidates.Visible = false;
+        CandidatePanel.Visible = false;
         ViewState[PaymentDetailsViewStateKey] = null;
     }
 
@@ -143,6 +190,7 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
         }
 
         string transactionId = Convert.ToString(e.CommandArgument);
+        SelectedTransactionField.Value = transactionId;
 
         if (e.CommandName == "DownloadCandidates")
         {
@@ -190,7 +238,61 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
         CheckBox chk = (CheckBox)sender;
         GridViewRow row = (GridViewRow)chk.NamingContainer;
         string transactionId = Convert.ToString(grdPaymentDetails.DataKeys[row.RowIndex].Value);
+        SelectedTransactionField.Value = transactionId;
         SetExamVerification(transactionId, chk.Checked);
+    }
+
+    // [PHASE 3 | ITEM E.9] Explicit notification action after verification/completion.
+    protected void btnNotifyExamStatus_Click(object sender, EventArgs e)
+    {
+        lbl_ErrorMsg.Text = string.Empty;
+
+        string transactionId = SelectedTransactionField.Value;
+        if (transactionId.Length == 0)
+        {
+            lbl_ErrorMsg.Text = "Please select a payment row first (view receipt, verify, or open candidate list).";
+            return;
+        }
+
+        DataTable paymentDetails = ViewState[PaymentDetailsViewStateKey] as DataTable;
+        DataRow payment = paymentDetails == null ? null : FindPaymentRow(paymentDetails, transactionId);
+        if (payment == null)
+        {
+            lbl_ErrorMsg.Text = "Payment details are not loaded. Please search again.";
+            return;
+        }
+
+        if (!IsVerified(payment["Exam_Details_Verified"]))
+        {
+            lbl_ErrorMsg.Text = "Notify action is available only after exam verification.";
+            return;
+        }
+
+        if (!HasReconciledSuccessfulPayment(Convert.ToInt32(transactionId)))
+        {
+            lbl_ErrorMsg.Text = "Notify action is available only for reconciled successful payment.";
+            return;
+        }
+
+        try
+        {
+            using (SqlConnection con = new SqlConnection(GetConnectionString()))
+            using (SqlCommand cmd = new SqlCommand("MarkExamCompletedAndNotify", con))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@TransactionId", SqlDbType.Int).Value = Convert.ToInt32(transactionId);
+                cmd.Parameters.Add("@TriggeredBy", SqlDbType.VarChar, 100).Value = Convert.ToString(Session["UserId"]);
+                con.Open();
+                cmd.ExecuteNonQuery();
+            }
+
+            lbl_ErrorMsg.ForeColor = System.Drawing.Color.Green;
+            lbl_ErrorMsg.Text = "Notification has been logged for exam verified/completed workflow.";
+        }
+        catch
+        {
+            lbl_ErrorMsg.Text = "Unable to notify. Please ensure Phase 3 SQL is executed.";
+        }
     }
 
     protected bool IsVerified(object value)
@@ -203,6 +305,40 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
         string text = Convert.ToString(value);
         bool result;
         return text == "1" || (bool.TryParse(text, out result) && result);
+    }
+
+    protected bool IsWorkflowFrozen(object examStatus, object uploadStatus)
+    {
+        string exam = Convert.ToString(examStatus).Trim().ToUpperInvariant();
+        string invoiceUpload = Convert.ToString(uploadStatus).Trim().ToUpperInvariant();
+        return exam == "EXAM_COMPLETED" || invoiceUpload == "UPLOADED" || invoiceUpload == "SUCCESS";
+    }
+
+    private bool IsFrozenPaymentRow(DataRow row)
+    {
+        return IsWorkflowFrozen(row["ExamStatus"], row["Upload_Status"]);
+    }
+
+    private bool HasReconciledSuccessfulPayment(int transactionId)
+    {
+        using (SqlConnection con = new SqlConnection(GetConnectionString()))
+        using (SqlCommand cmd = new SqlCommand(@"
+IF OBJECT_ID('dbo.PaymentReconciliationDetail', 'U') IS NULL
+BEGIN
+    SELECT CAST(0 AS INT);
+END
+ELSE
+BEGIN
+    SELECT COUNT(1)
+    FROM dbo.PaymentReconciliationDetail
+    WHERE TransactionID = @TransactionID
+      AND ReconciliationStatus = 'SUCCESSFUL';
+END", con))
+        {
+            cmd.Parameters.Add("@TransactionID", SqlDbType.Int).Value = transactionId;
+            con.Open();
+            return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+        }
     }
 
     private DataRow FindPaymentRow(DataTable paymentDetails, string transactionId)
@@ -244,18 +380,25 @@ public partial class Forms_DetailsForms_CourseWisePaymentDetails : System.Web.UI
             return;
         }
 
+        if (IsFrozenPaymentRow(row))
+        {
+            lbl_ErrorMsg.Text = "Verification cannot be changed after exam completion or invoice upload.";
+            return;
+        }
+
+        // [PHASE 3 | ITEM E.1/E.2] Verification only for reconciled successful payment rows.
+        if (!HasReconciledSuccessfulPayment(Convert.ToInt32(transactionId)))
+        {
+            lbl_ErrorMsg.Text = "Verification is allowed only after successful reconciliation.";
+            return;
+        }
+
         try
         {
-            // Plain SQL inside the page (no stored procedure needed on the server)
             using (SqlConnection con = new SqlConnection(GetConnectionString()))
-            using (SqlCommand cmd = new SqlCommand(@"UPDATE dbo.Online_Transaction
-SET Exam_Details_Verified    = @IsVerified,
-    Exam_Details_Verified_By = CASE WHEN @IsVerified = 1 THEN @VerifiedBy ELSE NULL END,
-    Exam_Details_Verified_On = CASE WHEN @IsVerified = 1 THEN GETDATE()    ELSE NULL END
-WHERE Transaction_id = @TransactionId", con))
+            using (SqlCommand cmd = new SqlCommand("VerifyExamDetailsFromReconciledPayment", con))
             {
-                cmd.CommandType = CommandType.Text;
-                // Transaction_id is an INT in Online_Transaction, so we send an INT
+                cmd.CommandType = CommandType.StoredProcedure;
                 cmd.Parameters.Add("@TransactionId", SqlDbType.Int).Value = Convert.ToInt32(transactionId);
                 cmd.Parameters.Add("@IsVerified", SqlDbType.Bit).Value = verified;
                 cmd.Parameters.Add("@VerifiedBy", SqlDbType.VarChar, 100).Value = Convert.ToString(Session["UserId"]);
@@ -265,11 +408,13 @@ WHERE Transaction_id = @TransactionId", con))
         }
         catch (Exception)
         {
-            lbl_ErrorMsg.Text = "Unable to update verification status. Please try again.";
+            lbl_ErrorMsg.Text = "Unable to update verification status. Please ensure Phase 3 SQL is executed.";
             return;
         }
 
         row["Exam_Details_Verified"] = verified;
+        row["ExamStatus"] = verified ? "VERIFIED" : "PENDING";
+        row["ExamVerifiedAt"] = verified ? DateTime.Now : (object)DBNull.Value;
         ViewState[PaymentDetailsViewStateKey] = paymentDetails;
         BindGrid(paymentDetails);
     }
@@ -301,7 +446,7 @@ SELECT  cand.*,
 FROM
 (
     SELECT
-        CAST(n.Registration_No AS VARCHAR(50))                          AS Candidate_ID,
+        CAST(sel.Registration_Number AS VARCHAR(50))                     AS Candidate_ID,
         CASE WHEN cr.Registration_Number  IS NOT NULL THEN 'Regular'
              WHEN crs.Registration_Number IS NOT NULL THEN 'Screener'
              ELSE 'Registration not found' END                         AS Candidate_Type,
@@ -328,7 +473,7 @@ FROM
         COALESCE(cr.Photo_Filename, crs.Photo_Filename)                 AS Photo_Filename,
         COALESCE(cr.Signature_Filename, crs.Signature_Filename)         AS Signature_Filename,
         COALESCE(cr.PhotoIcard_Filename, crs.PhotoIcard_Filename)       AS PhotoIcard_Filename,
-        n.Schedule_ID                                                   AS Nomination_Schedule_ID,
+        sel.Schedule_ID                                                  AS Nomination_Schedule_ID,
         n.Demand_Note_ID,
         n.Nominating_OrgCode,
         n.Nominated_By,
@@ -347,13 +492,18 @@ FROM
     FROM dbo.Online_Transaction ot
     INNER JOIN dbo.Proforma_Invoice pi
             ON ot.ProformaInvoiceID = pi.ID
-    INNER JOIN dbo.NOMINATIONS_FOR_COURSES n
-            ON n.Demand_Note_ID = pi.DemandNoteId
-           AND n.Schedule_ID    = pi.Schedule_ID
+           AND ISNULL(pi.IsLocked, 0) = 1   -- [PHASE 1] only locked PI records move ahead
+    INNER JOIN dbo.ProformaInvoice_CandidateSelection sel
+            ON sel.ProformaInvoiceID = pi.ID
+           AND sel.Schedule_ID = pi.Schedule_ID
+    LEFT JOIN dbo.NOMINATIONS_FOR_COURSES n
+            ON CAST(n.Registration_No AS VARCHAR(50)) = CAST(sel.Registration_Number AS VARCHAR(50))
+           AND n.Schedule_ID = sel.Schedule_ID
+           AND n.Demand_Note_ID = pi.DemandNoteId
     LEFT JOIN dbo.Candidate_Registration cr
-           ON CAST(cr.Registration_Number AS VARCHAR(50)) = CAST(n.Registration_No AS VARCHAR(50))
+           ON CAST(cr.Registration_Number AS VARCHAR(50)) = CAST(sel.Registration_Number AS VARCHAR(50))
     LEFT JOIN dbo.Candidate_Registration_Screeners crs
-           ON CAST(crs.Registration_Number AS VARCHAR(50)) = CAST(n.Registration_No AS VARCHAR(50))
+           ON CAST(crs.Registration_Number AS VARCHAR(50)) = CAST(sel.Registration_Number AS VARCHAR(50))
     WHERE ot.Transaction_id = @TransactionId
       AND (@OnlyVerified = 0 OR ot.Exam_Details_Verified = 1)
 ) cand
@@ -420,7 +570,7 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
     private void OpenCandidatePanel(DataTable paymentDetails, string transactionId)
     {
         lbl_ErrorMsg.Text = string.Empty;
-        lblCandMsg.Text = string.Empty;
+        CandidateMessageLabel.Text = string.Empty;
 
         DataRow payment = FindPaymentRow(paymentDetails, transactionId);
         if (payment == null)
@@ -436,7 +586,7 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
             return;
         }
 
-        bool finance = IsFinanceUser;
+        bool finance = IsFinanceUser || IsFrozenPaymentRow(payment);
 
         try
         {
@@ -444,26 +594,30 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
         }
         catch (Exception)
         {
-            pnlCandidates.Visible = false;
+            CandidatePanel.Visible = false;
             lbl_ErrorMsg.Text = "Unable to load candidate details. Please contact the administrator.";
             return;
         }
 
         // finance only looks: hide the buttons that change things
-        btnCandSelectAll.Visible = !finance;
-        btnCandClearAll.Visible = !finance;
-        btnCandSave.Visible = !finance;
+        CandidateSelectAllButton.Visible = !finance;
+        CandidateClearAllButton.Visible = !finance;
+        CandidateSaveButton.Visible = !finance;
 
         ViewState["CandidateTxnId"] = transactionId;
-        lblCandTitle.Text = (finance ? "Candidates selected for verification - Transaction ID " : "Select candidates for Transaction ID ")
+        CandidateTitleLabel.Text = (finance ? "Candidates selected for verification - Transaction ID " : "Select candidates for Transaction ID ")
             + transactionId + " (" + GetColumnValue(payment, "Course_Name") + ")";
 
-        if (finance && grdCandidates.Rows.Count == 0)
+        if (finance && CandidateGrid.Rows.Count == 0)
         {
-            lblCandMsg.Text = "No candidates have been selected for verification for this payment yet.";
+            CandidateMessageLabel.Text = "No candidates have been selected for verification for this payment yet.";
+        }
+        else if (IsFrozenPaymentRow(payment))
+        {
+            CandidateMessageLabel.Text = "Candidate selection is locked after exam completion/invoice upload.";
         }
 
-        pnlCandidates.Visible = true;
+        CandidatePanel.Visible = true;
     }
 
     private void BindCandidateGrid(string transactionId)
@@ -485,17 +639,17 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
         }
 
         // finance does not get the tick-box column
-        grdCandidates.Columns[1].Visible = !IsFinanceUser;   // column 0 is S.No., column 1 is the tick-box
+        CandidateGrid.Columns[1].Visible = !IsFinanceUser;   // column 0 is S.No., column 1 is the tick-box
 
-        grdCandidates.DataSource = candidates;
-        grdCandidates.DataBind();
+        CandidateGrid.DataSource = candidates;
+        CandidateGrid.DataBind();
 
-        foreach (GridViewRow row in grdCandidates.Rows)
+        foreach (GridViewRow row in CandidateGrid.Rows)
         {
             CheckBox chk = row.FindControl("chkCand") as CheckBox;
             if (chk != null)
             {
-                chk.Checked = ticked.Contains(Convert.ToString(grdCandidates.DataKeys[row.RowIndex].Value));
+                chk.Checked = ticked.Contains(Convert.ToString(CandidateGrid.DataKeys[row.RowIndex].Value));
             }
         }
     }
@@ -517,7 +671,7 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
             return;
         }
 
-        foreach (GridViewRow row in grdCandidates.Rows)
+        foreach (GridViewRow row in CandidateGrid.Rows)
         {
             CheckBox chk = row.FindControl("chkCand") as CheckBox;
             if (chk != null)
@@ -529,8 +683,8 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
 
     protected void btnCandClose_Click(object sender, EventArgs e)
     {
-        pnlCandidates.Visible = false;
-        lblCandMsg.Text = string.Empty;
+        CandidatePanel.Visible = false;
+        CandidateMessageLabel.Text = string.Empty;
     }
 
     // Excel of the candidates for the payment shown in the box
@@ -551,7 +705,7 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
     protected void btnCandSave_Click(object sender, EventArgs e)
     {
         lbl_ErrorMsg.Text = string.Empty;
-        lblCandMsg.Text = string.Empty;
+        CandidateMessageLabel.Text = string.Empty;
 
         // Safety lock: finance can never save, even if someone fakes a click
         if (IsFinanceUser)
@@ -569,13 +723,25 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
             return;
         }
 
+        if (IsFrozenPaymentRow(payment))
+        {
+            lbl_ErrorMsg.Text = "Candidate selection is locked after exam completion or invoice upload.";
+            return;
+        }
+
+        if (!HasReconciledSuccessfulPayment(Convert.ToInt32(transactionId)))
+        {
+            lbl_ErrorMsg.Text = "Candidate selection is allowed only after successful reconciliation.";
+            return;
+        }
+
         // collect the ticked candidates (each only once)
         System.Collections.Generic.List<string> ticked = new System.Collections.Generic.List<string>();
         System.Collections.Generic.HashSet<string> added = new System.Collections.Generic.HashSet<string>();
-        foreach (GridViewRow row in grdCandidates.Rows)
+        foreach (GridViewRow row in CandidateGrid.Rows)
         {
             CheckBox chk = row.FindControl("chkCand") as CheckBox;
-            string candidateId = Convert.ToString(grdCandidates.DataKeys[row.RowIndex].Value);
+            string candidateId = Convert.ToString(CandidateGrid.DataKeys[row.RowIndex].Value);
             if (chk != null && chk.Checked && added.Add(candidateId))
             {
                 ticked.Add(candidateId);
@@ -594,7 +760,7 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
         ViewState[PaymentDetailsViewStateKey] = paymentDetails;
         BindGrid(paymentDetails);
 
-        lblCandMsg.Text = ticked.Count + " candidate(s) saved for verification.";
+        CandidateMessageLabel.Text = ticked.Count + " candidate(s) saved for verification.";
     }
 
     // Saves EXACTLY the ticked list for one payment (plain SQL, one SQL transaction).
@@ -625,12 +791,29 @@ ORDER BY cand.Candidate_Name, cand.Candidate_ID";
                         }
                     }
 
-                    // 2. candidates that really belong to this payment
-                    System.Collections.Generic.HashSet<string> valid = new System.Collections.Generic.HashSet<string>();
-                    using (SqlCommand cmd = new SqlCommand(@"SELECT DISTINCT CAST(n.Registration_No AS VARCHAR(50))
+                    // 1.1 freeze gate after exam completion/invoice status
+                    using (SqlCommand cmd = new SqlCommand(@"
+SELECT COUNT(1)
 FROM dbo.Online_Transaction ot
-INNER JOIN dbo.Proforma_Invoice pi ON ot.ProformaInvoiceID = pi.ID
-INNER JOIN dbo.NOMINATIONS_FOR_COURSES n ON n.Demand_Note_ID = pi.DemandNoteId AND n.Schedule_ID = pi.Schedule_ID
+INNER JOIN dbo.Proforma_Invoice pi ON pi.ID = ot.ProformaInvoiceID
+LEFT JOIN dbo.TaxInvoice_Upload_Tracking ti ON ti.Transaction_id = ot.Transaction_id
+WHERE ot.Transaction_id = @T
+  AND (UPPER(ISNULL(pi.ExamStatus, '')) = 'EXAM_COMPLETED'
+       OR UPPER(ISNULL(ti.Upload_Status, '')) IN ('UPLOADED','SUCCESS'))", con, tx))
+                    {
+                        cmd.Parameters.Add("@T", SqlDbType.Int).Value = txn;
+                        if (Convert.ToInt32(cmd.ExecuteScalar()) > 0)
+                        {
+                            return "Candidate selection is locked after exam completion/invoice upload.";
+                        }
+                    }
+
+                    // 2. candidates that really belong to this payment (locked PI snapshot only)
+                    System.Collections.Generic.HashSet<string> valid = new System.Collections.Generic.HashSet<string>();
+                    using (SqlCommand cmd = new SqlCommand(@"SELECT DISTINCT CAST(sel.Registration_Number AS VARCHAR(50))
+FROM dbo.Online_Transaction ot
+INNER JOIN dbo.Proforma_Invoice pi ON ot.ProformaInvoiceID = pi.ID AND ISNULL(pi.IsLocked, 0) = 1
+INNER JOIN dbo.ProformaInvoice_CandidateSelection sel ON sel.ProformaInvoiceID = pi.ID AND sel.Schedule_ID = pi.Schedule_ID
 WHERE ot.Transaction_id = @T", con, tx))
                     {
                         cmd.Parameters.Add("@T", SqlDbType.Int).Value = txn;
@@ -641,6 +824,12 @@ WHERE ot.Transaction_id = @T", con, tx))
                                 valid.Add(Convert.ToString(rd[0]));
                             }
                         }
+                    }
+
+                    int lockedCount = valid.Count;
+                    if (ticked.Count > lockedCount)
+                    {
+                        return "Selected candidate count cannot exceed locked PI candidate count.";
                     }
 
                     foreach (string id in ticked)
@@ -823,12 +1012,19 @@ SELECT
     upload.InvoiceUploadFile,
     ISNULL(upload.Upload_Status, 'Not Uploaded') AS Upload_Status,
     ISNULL(ot.Exam_Details_Verified, 0) AS Exam_Details_Verified,
+    ISNULL(pi.ExamStatus, CASE WHEN ISNULL(ot.Exam_Details_Verified,0)=1 THEN 'VERIFIED' ELSE 'PENDING' END) AS ExamStatus,
+    pi.ExamVerifiedAt,
+    ISNULL(pi.InvoiceEligibilityStatus, 'NOT_READY') AS InvoiceEligibilityStatus,
+    ISNULL(recon.ReconciliationStatus, 'NOT_RECONCILED') AS ReconciliationStatus,
+    ISNULL(candidateState.PostedAtStateName, '') AS Candidate_Posted_State,
+    '' AS Organisation_State,
     (SELECT COUNT(*) FROM dbo.Exam_Candidate_Verification ecv
       WHERE ecv.Transaction_id = ot.Transaction_id) AS Candidates_Selected
 FROM Online_Transaction ot
 INNER JOIN Proforma_Invoice pi
     ON ot.ProformaInvoiceID = pi.ID
     AND ot.Sponsoring_Organisation_Code = pi.Payee_OrgCode
+    AND ISNULL(pi.IsLocked, 0) = 1 -- [PHASE 1]
 INNER JOIN Course_Schedule cs
     ON pi.Schedule_ID = cs.Schedule_ID
 INNER JOIN Course_Master cm
@@ -840,8 +1036,25 @@ LEFT JOIN Sponsoring_Organisation_Master pom_sponsor
     ON pi.Sponsoring_OrgCode = pom_sponsor.Organisation_Code
 LEFT JOIN [dbo].[TaxInvoice_Upload_Tracking] upload
     ON ot.Transaction_id = upload.Transaction_id
+OUTER APPLY
+(
+    SELECT TOP (1) d.ReconciliationStatus
+    FROM dbo.PaymentReconciliationDetail d
+    WHERE d.TransactionID = ot.Transaction_id
+    ORDER BY d.DetailID DESC
+) recon
+OUTER APPLY
+(
+    SELECT TOP (1) COALESCE(cr.PostedAtStateName, crs.PostedAtStateName) AS PostedAtStateName
+    FROM dbo.ProformaInvoice_CandidateSelection sel
+    LEFT JOIN dbo.Candidate_Registration cr ON CAST(cr.Registration_Number AS VARCHAR(50)) = CAST(sel.Registration_Number AS VARCHAR(50))
+    LEFT JOIN dbo.Candidate_Registration_Screeners crs ON CAST(crs.Registration_Number AS VARCHAR(50)) = CAST(sel.Registration_Number AS VARCHAR(50))
+    WHERE sel.ProformaInvoiceID = pi.ID
+    ORDER BY sel.ID
+) candidateState
 WHERE
     ot.Response_Status_Code = '0300'
+    AND ISNULL(recon.ReconciliationStatus, '') = 'SUCCESSFUL'
     AND (@ScheduleID = 0 OR cs.Schedule_ID = @ScheduleID)
     AND (@FromDate IS NULL OR CAST(ot.Response_Date AS DATE) >= @FromDate)
     AND (@ToDate IS NULL OR CAST(ot.Response_Date AS DATE) <= @ToDate)
@@ -934,6 +1147,31 @@ ORDER BY
         if (!paymentDetails.Columns.Contains("Candidates_Selected"))
         {
             paymentDetails.Columns.Add("Candidates_Selected", typeof(int));
+        }
+
+        if (!paymentDetails.Columns.Contains("ExamStatus"))
+        {
+            paymentDetails.Columns.Add("ExamStatus", typeof(string));
+        }
+
+        if (!paymentDetails.Columns.Contains("ExamVerifiedAt"))
+        {
+            paymentDetails.Columns.Add("ExamVerifiedAt", typeof(string));
+        }
+
+        if (!paymentDetails.Columns.Contains("ReconciliationStatus"))
+        {
+            paymentDetails.Columns.Add("ReconciliationStatus", typeof(string));
+        }
+
+        if (!paymentDetails.Columns.Contains("Candidate_Posted_State"))
+        {
+            paymentDetails.Columns.Add("Candidate_Posted_State", typeof(string));
+        }
+
+        if (!paymentDetails.Columns.Contains("Organisation_State"))
+        {
+            paymentDetails.Columns.Add("Organisation_State", typeof(string));
         }
 
         EnsureDisplayColumn(paymentDetails, "GST_Number", "GST_No");
@@ -1038,6 +1276,8 @@ ORDER BY
             "Course_Name",
             "CourseSchedule",
             "Sponsoring_Organisation",
+            "Candidate_Posted_State",
+            "Organisation_State",
             "Payee_Organisation_Name",
             "ProformaInvoiceNo",
             "Transaction_id",
@@ -1058,6 +1298,8 @@ ORDER BY
             "Course",
             "Course Schedule",
             "Sponsoring Organisation",
+            "Candidate Posted State",
+            "Organisation State",
             "Payee Organisation",
             "Proforma Invoice No.",
             "Transaction ID",

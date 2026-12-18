@@ -79,21 +79,27 @@
 
     <script type="text/javascript">
         function ConfirmDelete() {
-            var count = document.getElementById("<%=hfCount.ClientID %>").value;
+            var count = 0;
             var gv = document.getElementById("<%=gvAll.ClientID%>");
+            if (!gv) {
+                alert("No records available.");
+                return false;
+            }
+
             var chk = gv.getElementsByTagName("input");
             for (var i = 0; i < chk.length; i++) {
-                if (chk[i].checked && chk[i].id.indexOf("chkAll") == -1) {
+                if (chk[i].type === "checkbox" && chk[i].checked && chk[i].id.indexOf("chkAll") === -1 && !chk[i].disabled) {
                     count++;
                 }
             }
-            if (count == 0) {
-                alert("No Records to Update.");
+
+            if (count === 0) {
+                alert("No candidates selected for PI generation.");
                 return false;
             }
-            else {
-                return confirm("Do you want to Update " + count + " records.");
-            }
+
+            // [PHASE 1 | ITEM A.8] Final lock confirmation text requested in the plan.
+            return confirm("PI will be finalised for " + count + " candidates. Changes will not be allowed after confirmation.");
         }
     </script>
 
@@ -156,6 +162,19 @@
                             </asp:DropDownList>
                         </td>
                     </tr>
+                    <tr align="left">
+                        <td width="30%" style="margin-left: 80px">
+                            <asp:Label ID="lblPaymentMode" runat="server" Text="Payment Mode"></asp:Label>
+                        </td>
+                        <td width="70%">
+                            <%-- [PHASE 1 | ITEM A.9/J] Payment mode is mandatory during PI finalisation. --%>
+                            <asp:DropDownList ID="ddlPaymentMode" runat="server" Width="535px" AppendDataBoundItems="True">
+                                <asp:ListItem Value="">-Select Payment Mode-</asp:ListItem>
+                                <asp:ListItem Value="PREPAID">PREPAID</asp:ListItem>
+                                <asp:ListItem Value="LATE_PAYMENT">LATE_PAYMENT</asp:ListItem>
+                            </asp:DropDownList>
+                        </td>
+                    </tr>
                 </table>
 
             </td>
@@ -194,6 +213,7 @@
                             HeaderStyle-BackColor="green" 
                             AllowPaging="False"
                             DataKeyNames="Registration_Number,Schedule_ID"
+                            OnRowDataBound="gvAll_RowDataBound"
                             EmptyDataText="No record found." SelectedIndex="0" ForeColor="#333333"
                             Caption="Candidates For BCAS DEMAND NOTE GENERATION" CaptionAlign="Top">
 
@@ -295,6 +315,13 @@
                                     HeaderText="DemandNoteID">
 
                                     <ItemStyle Width="100px"></ItemStyle>
+                                </asp:BoundField>
+
+                                <%-- [PHASE 1 | ITEM A.3/A.6] Shows why a row is non-editable at PI finalisation time. --%>
+                                <asp:BoundField ItemStyle-Width="180px" DataField="PI_Lock_Status"
+                                    HeaderText="PI Lock Status">
+
+                                    <ItemStyle Width="180px"></ItemStyle>
                                 </asp:BoundField>
 
                                 <%-- <asp:HyperLinkField HeaderText="Candidate" 

@@ -71,6 +71,7 @@
         <tr align="center">
             <td>
 
+                <%-- [PHASE 1] Report is expected to show data from LOCKED PI payment flow. --%>
                 <asp:Label ID="lblHeading" runat="server" Font-Bold="True" Font-Size="Large"
                     ForeColor="#000099"></asp:Label>
                 <asp:Label ID="lblOrg" runat="server" Font-Bold="True" Font-Size="Large" Visible="false"
@@ -101,6 +102,22 @@
                         </td>
                     </tr>
 
+                    <tr align="left">
+                        <td width="30%">
+                            <asp:Label ID="lblScheduleFilter" runat="server" Text="Schedule ID (Optional)"></asp:Label>
+                        </td>
+                        <td width="70%">
+                            <asp:TextBox ID="txtScheduleFilter" runat="server"></asp:TextBox>
+                        </td>
+                    </tr>
+                    <tr align="left">
+                        <td width="30%">
+                            <asp:Label ID="lblStateFilter" runat="server" Text="State (Optional)"></asp:Label>
+                        </td>
+                        <td width="70%">
+                            <asp:TextBox ID="txtStateFilter" runat="server"></asp:TextBox>
+                        </td>
+                    </tr>
                     <tr align="left">
                         <td width="30%">
                             <asp:Label ID="lblfrmDate" runat="server" Text="From Date"></asp:Label>

@@ -15,6 +15,7 @@
     <tr align="center">
         <td>        
                
+            <%-- [PHASE 1] Candidate report aligns with locked PI candidate selection workflow. --%>
             <asp:Label ID="lblHeading" runat="server" Font-Bold="True" Font-Size="Large" 
                 ForeColor="#000099"></asp:Label>
                
@@ -77,10 +78,18 @@
                 </td>
             </tr>
 
+                <tr>
+                    <td width="30%">
+                        <asp:Label ID="lblStateFilter" runat="server" Text="State (Optional)"></asp:Label>
+                    </td>
+                    <td width="70%">
+                        <asp:TextBox ID="txtStateFilter" runat="server" Width="250px"></asp:TextBox>
+                    </td>
+                </tr>
                 <tr align="left">
                     <td width="30%">
-         
-            
+
+
             <asp:SqlDataSource ID="SqlDataSource2" runat="server" 
                 ConnectionString="<%$ ConnectionStrings:BCASConnectionString %>" 
                 SelectCommand="SELECT     Course_Schedule.Schedule_ID, Course_Master.Course_Name +' - Start DT '+ CONVERT(VARCHAR(10),Course_Schedule.Start_Date,103) + ' - End DT ' + CONVERT(VARCHAR(10),Course_Schedule.End_Date,103) +' - Exam DT '+  CONVERT(VARCHAR(10),Course_Schedule.Date_of_Exam,103) Course_Schedule

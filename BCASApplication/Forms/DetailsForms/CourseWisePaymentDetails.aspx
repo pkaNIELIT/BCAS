@@ -95,6 +95,10 @@
                         <asp:Button ID="btnClear" runat="server" CausesValidation="False" ForeColor="#000099" Text="Clear" OnClick="btnClear_Click" />
                         &nbsp;
                         <asp:Button ID="btnExportExcel" runat="server" CausesValidation="False" ForeColor="#000099" Text="Download Excel" OnClick="btnExportExcel_Click" />
+                        &nbsp;
+                        <%-- [PHASE 3 | ITEM E.9] Explicit action for verification/completion notification. --%>
+                        <asp:Button ID="btnNotifyExamStatus" runat="server" CausesValidation="False" ForeColor="#000099" Text="Notify Exam Verified / Completed" OnClick="btnNotifyExamStatus_Click" />
+                        <asp:HiddenField ID="hfSelectedTransaction" runat="server" />
                     </td>
                 </tr>
                 <tr>
@@ -106,6 +110,7 @@
         </div>
 
         <%-- ===================== 2. PAYMENT DETAILS GRID ===================== --%>
+        <%-- [PHASE 1] Backend now binds only LOCKED PI rows so downstream actions stay in sync with PI finalisation. --%>
         <div class="cwp-section cwp-hide-print">
             <div class="grid-scroll">
                 <asp:GridView ID="grdPaymentDetails" runat="server" AutoGenerateColumns="False" EmptyDataText="No Payment Details Found" BorderColor="#000066" BorderStyle="Outset" BorderWidth="2px" Caption="Payment Details" CaptionAlign="Top" ForeColor="#333333" AllowPaging="True" AllowSorting="True" PageSize="20" DataKeyNames="Transaction_id" OnRowCommand="grdPaymentDetails_RowCommand" OnRowCreated="grdPaymentDetails_RowCreated" OnPageIndexChanging="grdPaymentDetails_PageIndexChanging" Visible="False" CellPadding="4">
@@ -121,6 +126,9 @@
                         <asp:BoundField DataField="Course_Name" HeaderText="Course" SortExpression="Course_Name" />
                         <asp:BoundField DataField="CourseSchedule" HeaderText="Course Schedule" SortExpression="CourseSchedule" />
                         <asp:BoundField DataField="Sponsoring_Organisation" HeaderText="Sponsoring Organisation" SortExpression="Sponsoring_Organisation" />
+                        <%-- [PHASE 4 | ITEM F] Show both state fields separately in payment/exam flow. --%>
+                        <asp:BoundField DataField="Candidate_Posted_State" HeaderText="Candidate Posted State" SortExpression="Candidate_Posted_State" />
+                        <asp:BoundField DataField="Organisation_State" HeaderText="Organisation State" SortExpression="Organisation_State" />
                         <asp:BoundField DataField="Payee_Organisation_Name" HeaderText="Payee Organisation" SortExpression="Payee_Organisation_Name" />
 
                         <%-- ---- Payment identifiers ---- --%>
@@ -172,7 +180,7 @@
                                 <asp:LinkButton ID="lnkSelectCandidates" runat="server" CausesValidation="False"
                                     CommandName="SelectCandidates" CommandArgument='<%# Eval("Transaction_id") %>'
                                     Text='<%# GetCandidateButtonText(Eval("Candidates_Selected"), Eval("NoOfCandidates")) %>'
-                                    Enabled='<%# IsVerified(Eval("Exam_Details_Verified")) %>'
+                                    Enabled='<%# IsVerified(Eval("Exam_Details_Verified")) && !IsWorkflowFrozen(Eval("ExamStatus"), Eval("Upload_Status")) %>'
                                     ToolTip="Select / view the candidates sent for verification (works after the payment is Verified)"></asp:LinkButton>
                             </ItemTemplate>
                             <ItemStyle HorizontalAlign="Center" Wrap="False" />
@@ -272,6 +280,7 @@
     <%-- Keeps the page exactly where it was after ANY click (Select Candidates, tick-boxes, Verify, Save ...).
          It remembers the scroll position (window + any scrolling box + the wide grids) before the click and puts it back afterwards. --%>
     <script type="text/javascript">
+    // @ts-nocheck
     (function () {
         var KEY = 'cwpScrollPos';
 

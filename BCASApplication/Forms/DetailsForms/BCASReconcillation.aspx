@@ -2,76 +2,56 @@
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
     
-    <script type = "text/javascript">
+    <script type="text/javascript">
+function checkAllRecon()
+{
+    var objRef = (window.event && (window.event.srcElement || window.event.target)) || null;
+    if (!objRef)
+        return;
 
-function Check_Click(objRef)
-{
-    //Get the Row based on checkbox
-    var row = objRef.parentNode.parentNode;
-    
-    //Get the reference of GridView
-    var GridView = row.parentNode;
-    
-    //Get all input elements in Gridview
+    var objRefAny = objRef;
+    // @ts-ignore legacy DOM object from inline onclick
+    var isChecked = objRefAny.checked ? true : false;
+
+    // @ts-ignore legacy DOM object from inline onclick
+    var GridView = objRefAny.parentNode.parentNode.parentNode;
     var inputList = GridView.getElementsByTagName("input");
-    
-    for (var i=0;i<inputList.length;i++)
-    {
-        //The First element is the Header Checkbox
-        var headerCheckBox = inputList[0];
-        
-        //Based on all or none checkboxes
-        //are checked check/uncheck Header Checkbox
-        var checked = true;
-        if(inputList[i].type == "checkbox" && inputList[i] != headerCheckBox)
-        {
-            if(!inputList[i].checked)
-            {
-                checked = false;
-                break;
-            }
-        }
-    }
-    headerCheckBox.checked = checked;
-    
-}
-function checkAll(objRef)
-{
-    var GridView = objRef.parentNode.parentNode.parentNode;
-    var inputList = GridView.getElementsByTagName("input");
-    for (var i=0;i<inputList.length;i++)
+    for (var i = 0; i < inputList.length; i++)
     {
         var row = inputList[i].parentNode.parentNode;
-        if(inputList[i].type == "checkbox"  && objRef != inputList[i])
+        if (inputList[i].type == "checkbox" && objRef != inputList[i])
         {
-            if (objRef.checked)
+            if (isChecked)
             {
-                inputList[i].checked=true;
+                inputList[i].checked = true;
             }
             else
             {
-                if(row.rowIndex % 2 == 0)
+                if (row.rowIndex % 2 == 0)
                 {
-                   row.style.backgroundColor = "#C2D69B";
+                    row.style.backgroundColor = "#C2D69B";
                 }
                 else
                 {
-                   row.style.backgroundColor = "white";
+                    row.style.backgroundColor = "white";
                 }
-                inputList[i].checked=false;
+                inputList[i].checked = false;
             }
         }
     }
 }
 
-</script>
-
-<script type = "text/javascript">
-    function ValidateFormFields() {
-
-        if (!isBlank("<%=flUpload.ClientID %>", "Browse File Upload"))
-          return false;
-  }
+function ValidateFormFields() {
+    var upload = document.getElementById("<%=flUpload.ClientID %>");
+    var uploadAny = upload;
+    // @ts-ignore legacy file input access
+    if (uploadAny == null || uploadAny.value == "")
+    {
+        alert("Browse File Upload");
+        return false;
+    }
+    return true;
+}
 </script>
     
 </asp:Content>
@@ -121,6 +101,9 @@ function checkAll(objRef)
         <td width="70%" >
              <asp:FileUpload ID="flUpload" runat="server" Width="485px" />
                 <asp:HiddenField ID="flpath" runat="server" />
+                <%-- [PHASE 2 | ITEM B] Accepted template details for reconciliation uploads. --%>
+                <br />
+                <asp:Label ID="lblAcceptedFormat" runat="server" ForeColor="#333333" Text="Accepted sheet: PaymentRecords. Required columns include BD Ref No, Transaction ID and Amount. Max size: 10 MB."></asp:Label>
             </td>
     </tr>
 
@@ -166,22 +149,54 @@ function checkAll(objRef)
                      <asp:label id="lblRefundRecords" runat="server"></asp:label>
                 </td>
             </tr>
-            <tr class="gdrow1">
-                <td width="40%" valign="top">
-                    Failed Records
-                </td>
-                <td>
-                    <asp:Label ID="lblFailedRecords" runat="server"></asp:Label>
-                </td>
-            </tr>
-            <tr class="gdrow1">
-                <td width="40%" colspan="2">
-                    <asp:Label ID="Label12" runat="server" Text="The unsaved records may be due to data discrepancies or duplicacy or data not found in the databse."
-                        ForeColor="Red"></asp:Label>
-                </td>
-            </tr>
-        </table>
-    </div>
+                     <tr class="gdrow1">
+                        <td width="40%" valign="top">
+                            Failed Records
+                        </td>
+                        <td>
+                            <asp:Label ID="lblFailedRecords" runat="server"></asp:Label>
+                        </td>
+                    </tr>
+                     <tr class="gdalternate1">
+                        <td width="40%" valign="top">
+                            Duplicate Records
+                        </td>
+                        <td>
+                            <asp:Label ID="lblDuplicateRecords" runat="server" Text="0"></asp:Label>
+                        </td>
+                    </tr>
+                     <tr class="gdrow1">
+                        <td width="40%" valign="top">
+                            Amount Mismatch Records
+                        </td>
+                        <td>
+                            <asp:Label ID="lblAmountMismatchRecords" runat="server" Text="0"></asp:Label>
+                        </td>
+                    </tr>
+                     <tr class="gdalternate1">
+                        <td width="40%" valign="top">
+                            Unknown Transaction Records
+                        </td>
+                        <td>
+                            <asp:Label ID="lblUnknownTxnRecords" runat="server" Text="0"></asp:Label>
+                        </td>
+                    </tr>
+                     <tr class="gdrow1">
+                        <td width="40%" valign="top">
+                            Already Reconciled Records
+                        </td>
+                        <td>
+                            <asp:Label ID="lblAlreadyReconciledRecords" runat="server" Text="0"></asp:Label>
+                        </td>
+                    </tr>
+                    <tr class="gdrow1">
+                        <td width="40%" colspan="2">
+                            <asp:Label ID="Label12" runat="server" Text="The unsaved records may be due to data discrepancies, duplicate rows, amount mismatch or unknown transaction IDs."
+                                ForeColor="Red"></asp:Label>
+                        </td>
+                    </tr>
+                </table>
+            </div>
 
         </td>
     </tr>
@@ -210,9 +225,9 @@ function checkAll(objRef)
 
         <HeaderTemplate>
 
-            <asp:CheckBox ID="chkAll" runat="server" 
+                                                                  <asp:CheckBox ID="chkAll" runat="server" 
 
-             onclick = "checkAll(this);" />
+                                       onclick="checkAllRecon();" />
 
         </HeaderTemplate> 
 
@@ -352,6 +367,37 @@ function checkAll(objRef)
         <td width="30%" colspan="2" style="width: 100%" >   
            <asp:hiddenfield runat="server" id="hffilename" />
     <asp:hiddenfield runat="server" id="hffilepath" /></td>
+    </tr>
+    <tr>
+        <td colspan="2" align="center">
+            <%-- [PHASE 2 | ITEM G] Upload-audit list visible only for ADMIN/FINANCE. --%>
+            <asp:Panel ID="pnlUploadedFiles" runat="server" Visible="false" Width="95%">
+                <asp:Label ID="lblUploadedFilesHeading" runat="server" Font-Bold="true" ForeColor="#990000" Text="Uploaded Reconciliation Files"></asp:Label>
+                <br />
+                <asp:GridView ID="gvUploadedFiles" runat="server" AutoGenerateColumns="False" Width="100%" CellPadding="4" ForeColor="#333333" AllowPaging="True" PageSize="10" OnPageIndexChanging="gvUploadedFiles_PageIndexChanging" OnRowCommand="gvUploadedFiles_RowCommand" DataKeyNames="BatchID">
+                    <Columns>
+                        <asp:BoundField DataField="BatchID" HeaderText="Batch ID" />
+                        <asp:BoundField DataField="UploadedFileName" HeaderText="File Name" />
+                        <asp:BoundField DataField="UploadedAt" HeaderText="Upload Date/Time" DataFormatString="{0:dd/MM/yyyy HH:mm:ss}" />
+                        <asp:BoundField DataField="UploadedBy" HeaderText="Uploaded By" />
+                        <asp:BoundField DataField="BatchStatus" HeaderText="Status" />
+                        <asp:BoundField DataField="TotalRows" HeaderText="Total" />
+                        <asp:BoundField DataField="SuccessfulRows" HeaderText="Successful" />
+                        <asp:BoundField DataField="FailedRows" HeaderText="Failed" />
+                        <asp:BoundField DataField="DuplicateRows" HeaderText="Duplicate" />
+                        <asp:BoundField DataField="RefundRows" HeaderText="Refund" />
+                        <asp:BoundField DataField="AmountMismatchRows" HeaderText="Mismatch" />
+                        <asp:TemplateField HeaderText="Original File">
+                            <ItemTemplate>
+                                <asp:LinkButton ID="lnkDownloadOriginal" runat="server" CommandName="DownloadOriginal" CommandArgument='<%# Eval("BatchID") %>' Text="Download"></asp:LinkButton>
+                            </ItemTemplate>
+                        </asp:TemplateField>
+                    </Columns>
+                    <HeaderStyle BackColor="#990000" ForeColor="White" />
+                    <AlternatingRowStyle BackColor="#FFFFCC" />
+                </asp:GridView>
+            </asp:Panel>
+        </td>
     </tr>
     <tr>
         <td width="30%" colspan="2" style="width: 100%" align="center"  >

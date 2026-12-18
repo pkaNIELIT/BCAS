@@ -22,6 +22,44 @@ public partial class Reports_ScheduleOrgWiseCandidateDetails : System.Web.UI.Pag
 {
     TYP_BCAS_Approval objBCAS = new TYP_BCAS_Approval();
     Table tbl = new Table();
+
+    private T FindControlDeep<T>(Control root, string id) where T : Control
+    {
+        if (root == null)
+        {
+            return null;
+        }
+
+        Control direct = root.FindControl(id);
+        if (direct is T)
+        {
+            return (T)direct;
+        }
+
+        foreach (Control child in root.Controls)
+        {
+            T found = FindControlDeep<T>(child, id);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private T RequireControl<T>(string id) where T : Control
+    {
+        T control = FindControlDeep<T>(this, id);
+        if (control == null)
+        {
+            throw new InvalidOperationException("Control not found: " + id);
+        }
+
+        return control;
+    }
+
+    private TextBox StateFilterTextBox { get { return RequireControl<TextBox>("txtStateFilter"); } }
     protected void Page_Load(object sender, EventArgs e)
     {
 
@@ -43,6 +81,7 @@ public partial class Reports_ScheduleOrgWiseCandidateDetails : System.Web.UI.Pag
     {
         if (Page.IsValid)
         {
+            // [PHASE 1] Report generation consumes data from PI-lock controlled flow.
             imgExcel.Visible = true;
             imgpdf.Visible = true;
             ShowTableHeader();
@@ -50,6 +89,33 @@ public partial class Reports_ScheduleOrgWiseCandidateDetails : System.Web.UI.Pag
 
         }
 
+    }
+
+    private static string GetRowValue(DataRow row, params string[] columnCandidates)
+    {
+        foreach (string column in columnCandidates)
+        {
+            if (row.Table.Columns.Contains(column) && row[column] != DBNull.Value)
+            {
+                return Convert.ToString(row[column]);
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private bool StateFilterMatches(DataRow row)
+    {
+        string stateFilter = StateFilterTextBox.Text.Trim();
+        if (stateFilter.Length == 0)
+        {
+            return true;
+        }
+
+        string candidateState = GetRowValue(row, "Posting State", "Candidate_Posted_State");
+        string organisationState = GetRowValue(row, "Organisation State", "Organisation_State");
+        return candidateState.IndexOf(stateFilter, StringComparison.OrdinalIgnoreCase) >= 0
+            || organisationState.IndexOf(stateFilter, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     protected void rdoOption_SelectedIndexChanged(object sender, EventArgs e)
@@ -628,6 +694,12 @@ public partial class Reports_ScheduleOrgWiseCandidateDetails : System.Web.UI.Pag
 
             for (j = 0; j < ds.Tables[0].Rows.Count; j++)
             {
+                DataRow reportRow = ds.Tables[0].Rows[j];
+                if (!StateFilterMatches(reportRow))
+                {
+                    continue;
+                }
+
                 TableRow tr = new TableRow();
                 if (i % 2 == 0)
                     tr.CssClass = "gdalternate1";
@@ -886,6 +958,12 @@ public partial class Reports_ScheduleOrgWiseCandidateDetails : System.Web.UI.Pag
 
             for (j = 0; j < ds.Tables[0].Rows.Count; j++)
             {
+                DataRow reportRow = ds.Tables[0].Rows[j];
+                if (!StateFilterMatches(reportRow))
+                {
+                    continue;
+                }
+
                 TableRow tr = new TableRow();
                 if (i % 2 == 0)
                     tr.CssClass = "gdalternate1";

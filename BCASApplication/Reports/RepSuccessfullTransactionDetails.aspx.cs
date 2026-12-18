@@ -22,6 +22,48 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
 {
     TYP_BCAS_Approval objBCAS = new TYP_BCAS_Approval();
     Table tbl = new Table();
+
+    protected TextBox txtStateFilter;
+    protected TextBox txtScheduleFilter;
+
+    private T FindControlDeep<T>(Control root, string id) where T : Control
+    {
+        if (root == null)
+        {
+            return null;
+        }
+
+        Control direct = root.FindControl(id);
+        if (direct is T)
+        {
+            return (T)direct;
+        }
+
+        foreach (Control child in root.Controls)
+        {
+            T found = FindControlDeep<T>(child, id);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private T RequireControl<T>(string id) where T : Control
+    {
+        T control = FindControlDeep<T>(this, id);
+        if (control == null)
+        {
+            throw new InvalidOperationException("Control not found: " + id);
+        }
+
+        return control;
+    }
+
+    private TextBox StateFilterTextBox { get { return RequireControl<TextBox>("txtStateFilter"); } }
+    private TextBox ScheduleFilterTextBox { get { return RequireControl<TextBox>("txtScheduleFilter"); } }
     protected void Page_Load(object sender, EventArgs e)
     {
         cv1.ValueToCompare = DateTime.Now.ToShortDateString();
@@ -41,7 +83,8 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 if (Session["OrgName"] != null)
                 {
                     lblHeading.Visible = true;
-                    lblHeading.Text = " Successful Payment Of :  " + Session["OrgName"].ToString();
+                    // [PHASE 1] Payment report is aligned to locked PI workflow.
+                    lblHeading.Text = " Successful Payment Of :  " + Session["OrgName"].ToString() + " (LOCKED PI FLOW)";
                     string str = Session["UserId"].ToString();
 
                     string s = Session["OrgName"].ToString();
@@ -141,9 +184,64 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
             }
            
             lblHeading.Visible = true;
-            lblHeading.Text = " Successful Payment Of :  " + ddlPayeeOrganisation.SelectedItem.Text;
+            lblHeading.Text = " Successful Payment Of :  " + ddlPayeeOrganisation.SelectedItem.Text + " (LOCKED PI FLOW)";
         }
 
+    }
+
+    private static string GetRowValue(DataRow row, params string[] columnCandidates)
+    {
+        foreach (string column in columnCandidates)
+        {
+            if (row.Table.Columns.Contains(column) && row[column] != DBNull.Value)
+            {
+                return Convert.ToString(row[column]);
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private DataTable ApplyPhase4Filters(DataTable source)
+    {
+        if (source == null)
+        {
+            return new DataTable();
+        }
+
+        DataTable filtered = source.Clone();
+        string stateFilter = StateFilterTextBox.Text.Trim();
+        int scheduleId;
+        bool hasScheduleFilter = Int32.TryParse(ScheduleFilterTextBox.Text.Trim(), out scheduleId) && scheduleId > 0;
+
+        foreach (DataRow row in source.Rows)
+        {
+            if (hasScheduleFilter)
+            {
+                string rowSchedule = GetRowValue(row, "Schedule_ID", "ScheduleID", "Schedule Id");
+                int rowScheduleId;
+                if (!Int32.TryParse(rowSchedule, out rowScheduleId) || rowScheduleId != scheduleId)
+                {
+                    continue;
+                }
+            }
+
+            if (stateFilter.Length > 0)
+            {
+                string candidateState = GetRowValue(row, "Candidate_Posted_State", "Posting State");
+                string orgState = GetRowValue(row, "Organisation_State", "Organisation State");
+                bool stateMatched = candidateState.IndexOf(stateFilter, StringComparison.OrdinalIgnoreCase) >= 0
+                    || orgState.IndexOf(stateFilter, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!stateMatched)
+                {
+                    continue;
+                }
+            }
+
+            filtered.ImportRow(row);
+        }
+
+        return filtered;
     }
 
     protected void ShowTableHeaderPDF()
@@ -302,7 +400,53 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
             tcCol16.BorderColor = System.Drawing.Color.White;
             th2.Cells.Add(tcCol16);
 
-         
+            TableHeaderCell tcCol17a = new TableHeaderCell();
+            tcCol17a.Width = Unit.Percentage(10);
+            tcCol17a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol17a.Text = "Candidate Posted State";
+            tcCol17a.BorderWidth = 1;
+            tcCol17a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol17a);
+
+            TableHeaderCell tcCol18a = new TableHeaderCell();
+            tcCol18a.Width = Unit.Percentage(10);
+            tcCol18a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol18a.Text = "Organisation State";
+            tcCol18a.BorderWidth = 1;
+            tcCol18a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol18a);
+
+            TableHeaderCell tcCol19a = new TableHeaderCell();
+            tcCol19a.Width = Unit.Percentage(8);
+            tcCol19a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol19a.Text = "PI Status";
+            tcCol19a.BorderWidth = 1;
+            tcCol19a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol19a);
+
+            TableHeaderCell tcCol20a = new TableHeaderCell();
+            tcCol20a.Width = Unit.Percentage(8);
+            tcCol20a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol20a.Text = "Reconciliation";
+            tcCol20a.BorderWidth = 1;
+            tcCol20a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol20a);
+
+            TableHeaderCell tcCol21a = new TableHeaderCell();
+            tcCol21a.Width = Unit.Percentage(8);
+            tcCol21a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol21a.Text = "Exam Verification";
+            tcCol21a.BorderWidth = 1;
+            tcCol21a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol21a);
+
+            TableHeaderCell tcCol22a = new TableHeaderCell();
+            tcCol22a.Width = Unit.Percentage(8);
+            tcCol22a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol22a.Text = "Invoice Status";
+            tcCol22a.BorderWidth = 1;
+            tcCol22a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol22a);
 
             //TableHeaderCell tcCol18a = new TableHeaderCell();
             //tcCol18a.ColumnSpan = 2;
@@ -410,6 +554,54 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
             tcCol16.BorderColor = System.Drawing.Color.White;
             th2.Cells.Add(tcCol16);
 
+            TableHeaderCell tcCol17a = new TableHeaderCell();
+            tcCol17a.Width = Unit.Percentage(10);
+            tcCol17a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol17a.Text = "Candidate Posted State";
+            tcCol17a.BorderWidth = 1;
+            tcCol17a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol17a);
+
+            TableHeaderCell tcCol18a = new TableHeaderCell();
+            tcCol18a.Width = Unit.Percentage(10);
+            tcCol18a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol18a.Text = "Organisation State";
+            tcCol18a.BorderWidth = 1;
+            tcCol18a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol18a);
+
+            TableHeaderCell tcCol19a = new TableHeaderCell();
+            tcCol19a.Width = Unit.Percentage(8);
+            tcCol19a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol19a.Text = "PI Status";
+            tcCol19a.BorderWidth = 1;
+            tcCol19a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol19a);
+
+            TableHeaderCell tcCol20a = new TableHeaderCell();
+            tcCol20a.Width = Unit.Percentage(8);
+            tcCol20a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol20a.Text = "Reconciliation";
+            tcCol20a.BorderWidth = 1;
+            tcCol20a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol20a);
+
+            TableHeaderCell tcCol21a = new TableHeaderCell();
+            tcCol21a.Width = Unit.Percentage(8);
+            tcCol21a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol21a.Text = "Exam Verification";
+            tcCol21a.BorderWidth = 1;
+            tcCol21a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol21a);
+
+            TableHeaderCell tcCol22a = new TableHeaderCell();
+            tcCol22a.Width = Unit.Percentage(8);
+            tcCol22a.HorizontalAlign = HorizontalAlign.Center;
+            tcCol22a.Text = "Invoice Status";
+            tcCol22a.BorderWidth = 1;
+            tcCol22a.BorderColor = System.Drawing.Color.White;
+            th2.Cells.Add(tcCol22a);
+
             //TableHeaderCell tcCol18a = new TableHeaderCell();
             //tcCol18a.ColumnSpan = 2;
             //tcCol18a.Width = Unit.Percentage(15);
@@ -472,9 +664,11 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
             DataSet ds = new DataSet();
 
             da.Fill(ds);
+            DataTable reportRows = ApplyPhase4Filters(ds.Tables[0]);
 
-            for (j = 0; j < ds.Tables[0].Rows.Count; j++)
+            for (j = 0; j < reportRows.Rows.Count; j++)
             {
+                DataRow reportRow = reportRows.Rows[j];
                 TableRow tr = new TableRow();
                 if (i % 2 == 0)
                     tr.CssClass = "gdalternate1";
@@ -493,7 +687,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 TableCell tdRow4 = new TableCell();
                 tdRow4.Width = Unit.Percentage(8);
                 tdRow4.ColumnSpan = 1;
-                tdRow4.Text = ds.Tables[0].Rows[j]["Payee_Organisation_Name"].ToString();
+                tdRow4.Text = GetRowValue(reportRow, "Payee_Organisation_Name", "Organisation_Name");
                 tdRow4.HorizontalAlign = HorizontalAlign.Right;
                 tdRow4.BorderWidth = 1;
                 tdRow4.BorderColor = System.Drawing.Color.White;
@@ -502,7 +696,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 TableCell tdRow1 = new TableCell();
                 tdRow1.Width = Unit.Percentage(17);
                 tdRow1.ColumnSpan = 2;
-                tdRow1.Text = ds.Tables[0].Rows[j]["ProformaInvoiceNo"].ToString();
+                tdRow1.Text = GetRowValue(reportRow, "ProformaInvoiceNo");
                 tdRow1.HorizontalAlign = HorizontalAlign.Center;
                 tdRow1.BorderWidth = 1;
                 tdRow1.BorderColor = System.Drawing.Color.White;
@@ -510,7 +704,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
 
                 TableCell tdRow2 = new TableCell();
                 tdRow2.Width = Unit.Percentage(8);
-                tdRow2.Text = ds.Tables[0].Rows[j]["NoOfCandidates"].ToString();
+                tdRow2.Text = GetRowValue(reportRow, "NoOfCandidates", "LockedCandidateCount");
                 tdRow2.HorizontalAlign = HorizontalAlign.Center;
                 tdRow2.BorderWidth = 1;
                 tdRow2.BorderColor = System.Drawing.Color.White;
@@ -519,7 +713,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 TableCell tdRow3 = new TableCell();
                 tdRow3.Width = Unit.Percentage(8);
                 tdRow3.ColumnSpan = 1;
-                tdRow3.Text = ds.Tables[0].Rows[j]["Amount_Recieved"].ToString();
+                tdRow3.Text = GetRowValue(reportRow, "Amount_Recieved", "Reconciled_Amount");
                 tdRow3.HorizontalAlign = HorizontalAlign.Center;
                 tdRow3.BorderWidth = 1;
                 tdRow3.BorderColor = System.Drawing.Color.White;
@@ -529,7 +723,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 TableCell tdRow15 = new TableCell();
                 tdRow15.Width = Unit.Percentage(8);
                 tdRow15.ColumnSpan = 1;
-                tdRow15.Text = ds.Tables[0].Rows[j]["Date_of_Payment"].ToString();
+                tdRow15.Text = GetRowValue(reportRow, "Date_of_Payment", "SettledDate");
                 tdRow15.HorizontalAlign = HorizontalAlign.Center;
                 tdRow15.BorderWidth = 1;
                 tdRow15.BorderColor = System.Drawing.Color.White;
@@ -537,7 +731,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
 
                 TableCell tdRow14 = new TableCell();
                 tdRow14.Width = Unit.Percentage(8);
-                tdRow14.Text = ds.Tables[0].Rows[j]["Settled_On"].ToString();
+                tdRow14.Text = GetRowValue(reportRow, "Settled_On");
                 tdRow14.HorizontalAlign = HorizontalAlign.Center;
                 tdRow14.BorderWidth = 1;
                 tdRow14.BorderColor = System.Drawing.Color.White;
@@ -547,11 +741,53 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 TableCell tdRow21 = new TableCell();
                 tdRow21.Width = Unit.Percentage(8);
                 tdRow21.ColumnSpan = 2;
-                tdRow21.Text = ds.Tables[0].Rows[j]["Settled_FileName"].ToString();
+                tdRow21.Text = GetRowValue(reportRow, "Settled_FileName");
                 tdRow21.HorizontalAlign = HorizontalAlign.Center;
                 tdRow21.BorderWidth = 1;
                 tdRow21.BorderColor = System.Drawing.Color.White;
                 tr.Cells.Add(tdRow21);
+
+                TableCell tdRow22 = new TableCell();
+                tdRow22.Text = GetRowValue(reportRow, "Candidate_Posted_State", "Posting State");
+                tdRow22.HorizontalAlign = HorizontalAlign.Center;
+                tdRow22.BorderWidth = 1;
+                tdRow22.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow22);
+
+                TableCell tdRow23 = new TableCell();
+                tdRow23.Text = GetRowValue(reportRow, "Organisation_State", "Organisation State");
+                tdRow23.HorizontalAlign = HorizontalAlign.Center;
+                tdRow23.BorderWidth = 1;
+                tdRow23.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow23);
+
+                TableCell tdRow24 = new TableCell();
+                tdRow24.Text = GetRowValue(reportRow, "PIStatus", "PI_Status");
+                tdRow24.HorizontalAlign = HorizontalAlign.Center;
+                tdRow24.BorderWidth = 1;
+                tdRow24.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow24);
+
+                TableCell tdRow25 = new TableCell();
+                tdRow25.Text = GetRowValue(reportRow, "ReconciliationStatus");
+                tdRow25.HorizontalAlign = HorizontalAlign.Center;
+                tdRow25.BorderWidth = 1;
+                tdRow25.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow25);
+
+                TableCell tdRow26 = new TableCell();
+                tdRow26.Text = GetRowValue(reportRow, "ExamStatus", "Exam_Verification_Status");
+                tdRow26.HorizontalAlign = HorizontalAlign.Center;
+                tdRow26.BorderWidth = 1;
+                tdRow26.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow26);
+
+                TableCell tdRow27 = new TableCell();
+                tdRow27.Text = GetRowValue(reportRow, "Upload_Status", "Tax_Invoice_Status");
+                tdRow27.HorizontalAlign = HorizontalAlign.Center;
+                tdRow27.BorderWidth = 1;
+                tdRow27.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow27);
 
                 tbl.Rows.Add(tr);
                 divReportData.Controls.Add(tbl);
@@ -626,9 +862,11 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
             DataSet ds = new DataSet();
 
             da.Fill(ds);
+            DataTable reportRows = ApplyPhase4Filters(ds.Tables[0]);
 
-            for (j = 0; j < ds.Tables[0].Rows.Count; j++)
+            for (j = 0; j < reportRows.Rows.Count; j++)
             {
+                DataRow reportRow = reportRows.Rows[j];
                 TableRow tr = new TableRow();
                 if (i % 2 == 0)
                     tr.CssClass = "gdalternate1";
@@ -646,17 +884,16 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 TableCell tdRow4 = new TableCell();
                 tdRow4.Width = Unit.Percentage(8);
                 tdRow4.ColumnSpan = 1;
-                tdRow4.Text = ds.Tables[0].Rows[j]["Payee_Organisation_Name"].ToString();
+                tdRow4.Text = GetRowValue(reportRow, "Payee_Organisation_Name", "Organisation_Name");
                 tdRow4.HorizontalAlign = HorizontalAlign.Right;
                 tdRow4.BorderWidth = 1;
                 tdRow4.BorderColor = System.Drawing.Color.White;
                 tr.Cells.Add(tdRow4);
 
-
                 TableCell tdRow1 = new TableCell();
                 tdRow1.Width = Unit.Percentage(17);
                 tdRow1.ColumnSpan = 2;
-                tdRow1.Text = ds.Tables[0].Rows[j]["ProformaInvoiceNo"].ToString();
+                tdRow1.Text = GetRowValue(reportRow, "ProformaInvoiceNo");
                 tdRow1.HorizontalAlign = HorizontalAlign.Center;
                 tdRow1.BorderWidth = 1;
                 tdRow1.BorderColor = System.Drawing.Color.White;
@@ -664,7 +901,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
 
                 TableCell tdRow2 = new TableCell();
                 tdRow2.Width = Unit.Percentage(8);
-                tdRow2.Text = ds.Tables[0].Rows[j]["NoOfCandidates"].ToString();
+                tdRow2.Text = GetRowValue(reportRow, "NoOfCandidates", "LockedCandidateCount");
                 tdRow2.HorizontalAlign = HorizontalAlign.Center;
                 tdRow2.BorderWidth = 1;
                 tdRow2.BorderColor = System.Drawing.Color.White;
@@ -672,18 +909,16 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
 
                 TableCell tdRow3 = new TableCell();
                 tdRow3.Width = Unit.Percentage(8);
-               // tdRow3.ColumnSpan = 1;
-                tdRow3.Text = ds.Tables[0].Rows[j]["Amount_Recieved"].ToString();
+                tdRow3.Text = GetRowValue(reportRow, "Amount_Recieved", "Reconciled_Amount");
                 tdRow3.HorizontalAlign = HorizontalAlign.Center;
                 tdRow3.BorderWidth = 1;
                 tdRow3.BorderColor = System.Drawing.Color.White;
                 tr.Cells.Add(tdRow3);
 
-
                 TableCell tdRow15 = new TableCell();
                 tdRow15.Width = Unit.Percentage(8);
                 tdRow15.ColumnSpan = 1;
-                tdRow15.Text = ds.Tables[0].Rows[j]["Date_of_Payment"].ToString();
+                tdRow15.Text = GetRowValue(reportRow, "Date_of_Payment", "SettledDate");
                 tdRow15.HorizontalAlign = HorizontalAlign.Center;
                 tdRow15.BorderWidth = 1;
                 tdRow15.BorderColor = System.Drawing.Color.White;
@@ -691,7 +926,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
 
                 TableCell tdRow14 = new TableCell();
                 tdRow14.Width = Unit.Percentage(8);
-                tdRow14.Text = ds.Tables[0].Rows[j]["Settled_On"].ToString();
+                tdRow14.Text = GetRowValue(reportRow, "Settled_On");
                 tdRow14.HorizontalAlign = HorizontalAlign.Center;
                 tdRow14.BorderWidth = 1;
                 tdRow14.BorderColor = System.Drawing.Color.White;
@@ -700,29 +935,53 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 TableCell tdRow16 = new TableCell();
                 tdRow16.Width = Unit.Percentage(8);
                 tdRow16.ColumnSpan = 2;
-                tdRow16.Text = ds.Tables[0].Rows[j]["Settled_FileName"].ToString();
+                tdRow16.Text = GetRowValue(reportRow, "Settled_FileName");
                 tdRow16.HorizontalAlign = HorizontalAlign.Center;
                 tdRow16.BorderWidth = 1;
                 tdRow16.BorderColor = System.Drawing.Color.White;
                 tr.Cells.Add(tdRow16);
 
-                //TableCell tdRow4 = new TableCell();
-                //tdRow4.Width = Unit.Percentage(8);
-                //tdRow4.ColumnSpan = 3;
-                //tdRow4.Text = ds.Tables[0].Rows[j]["Mobile_No"].ToString();
-                //tdRow4.HorizontalAlign = HorizontalAlign.Right;
-                //tdRow4.BorderWidth = 1;
-                //tdRow4.BorderColor = System.Drawing.Color.White;
-                //tr.Cells.Add(tdRow4);
+                TableCell tdRow22 = new TableCell();
+                tdRow22.Text = GetRowValue(reportRow, "Candidate_Posted_State", "Posting State");
+                tdRow22.HorizontalAlign = HorizontalAlign.Center;
+                tdRow22.BorderWidth = 1;
+                tdRow22.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow22);
 
-                //TableCell tdRow21 = new TableCell();
-                //tdRow21.Width = Unit.Percentage(8);
-                //tdRow21.ColumnSpan = 2;
-                //tdRow21.Text = ds.Tables[0].Rows[j]["Email_Id"].ToString();
-                //tdRow21.HorizontalAlign = HorizontalAlign.Right;
-                //tdRow21.BorderWidth = 1;
-                //tdRow21.BorderColor = System.Drawing.Color.White;
-                //tr.Cells.Add(tdRow21);
+                TableCell tdRow23 = new TableCell();
+                tdRow23.Text = GetRowValue(reportRow, "Organisation_State", "Organisation State");
+                tdRow23.HorizontalAlign = HorizontalAlign.Center;
+                tdRow23.BorderWidth = 1;
+                tdRow23.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow23);
+
+                TableCell tdRow24 = new TableCell();
+                tdRow24.Text = GetRowValue(reportRow, "PIStatus", "PI_Status");
+                tdRow24.HorizontalAlign = HorizontalAlign.Center;
+                tdRow24.BorderWidth = 1;
+                tdRow24.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow24);
+
+                TableCell tdRow25 = new TableCell();
+                tdRow25.Text = GetRowValue(reportRow, "ReconciliationStatus");
+                tdRow25.HorizontalAlign = HorizontalAlign.Center;
+                tdRow25.BorderWidth = 1;
+                tdRow25.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow25);
+
+                TableCell tdRow26 = new TableCell();
+                tdRow26.Text = GetRowValue(reportRow, "ExamStatus", "Exam_Verification_Status");
+                tdRow26.HorizontalAlign = HorizontalAlign.Center;
+                tdRow26.BorderWidth = 1;
+                tdRow26.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow26);
+
+                TableCell tdRow27 = new TableCell();
+                tdRow27.Text = GetRowValue(reportRow, "Upload_Status", "Tax_Invoice_Status");
+                tdRow27.HorizontalAlign = HorizontalAlign.Center;
+                tdRow27.BorderWidth = 1;
+                tdRow27.BorderColor = System.Drawing.Color.White;
+                tr.Cells.Add(tdRow27);
 
                 tbl.Rows.Add(tr);
                 divReportData.Controls.Add(tbl);
