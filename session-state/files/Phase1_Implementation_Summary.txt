@@ -1,0 +1,96 @@
+BCAS Phase 1 implementation summary
+===================================
+
+Scope covered
+-------------
+Phase 1 was implemented around PI candidate locking and lock-aware downstream behavior.
+Primary page updated for core Phase 1 workflow:
+- BCASApplication/Forms/DetailsForms/BCAS_ProformaInvoice.aspx
+- BCASApplication/Forms/DetailsForms/BCAS_ProformaInvoice.aspx.cs
+
+Phase-1 alignment updates were also applied in related pages to ensure lock-based consistency:
+- BCASApplication/Forms/DetailsForms/BCASReconcillation.aspx.cs
+- BCASApplication/Forms/DetailsForms/CourseWisePaymentDetails.aspx/.cs
+- BCASApplication/Reports/RepSuccessfullTransactionDetails.aspx/.cs
+- BCASApplication/Reports/ScheduleOrgWiseCandidateDetails.aspx/.cs
+
+SQL baseline for Phase 1 was delivered and then superseded by final merged SQL:
+- Earlier: session-state/files/Phase1_All5Pages.sql
+- Final merged SQL (Phase 1-4): session-state/files/Phase1_to_Phase4_Final.sql
+
+
+What was implemented in Phase 1
+-------------------------------
+
+1) PI generation validation and locking flow
+- Zero-candidate PI generation is blocked.
+- Eligibility checks for selected candidates were enforced server-side.
+- Payment mode support was introduced in PI flow (PREPAID / LATE_PAYMENT style handling).
+- PI lock confirmation and lock status handling were wired.
+- Candidate snapshot and PI lock are persisted as part of lock/finalization flow.
+
+2) Locked candidate snapshot model
+- Added fixed-candidate snapshot table support:
+  - ProformaInvoice_CandidateSelection
+- Added lock-related metadata on Proforma_Invoice:
+  - IsLocked, LockedAt, LockedBy, PIStatus (plus payment mode)
+
+3) Post-lock mutation prevention
+- Workflow enforces that candidates in locked PI context cannot be freely altered by later steps.
+- Downstream pages were made lock-aware so only locked PI data moves forward.
+
+4) Downstream lock gating
+- Reconciliation page logic includes lock gate before status update processing.
+- Course-wise payment/verification path reads only locked PI-context records.
+- Reports were aligned to locked PI data flow baseline.
+
+
+Database objects delivered for Phase 1
+--------------------------------------
+
+A) Table updates
+- dbo.Proforma_Invoice (lock/payment/status columns)
+
+B) New table
+- dbo.ProformaInvoice_CandidateSelection
+
+C) New procedures
+- dbo.FinalizeProformaInvoiceCandidateSelection
+- dbo.GetLockedProformaInvoiceCandidates
+
+D) Supporting index/guard guidance
+- Supporting indexes and lock-predicate guidance were included in SQL deliverables.
+
+
+Acceptance checks mapped to Phase 1 plan
+----------------------------------------
+
+Planned requirement: Generate PI for fixed candidate set and prevent later candidate count edits.
+Implementation status: DONE (core flow implemented)
+How:
+- Snapshot table + lock columns + lock-aware validation and downstream checks.
+
+Planned requirement: Add PI status/payment mode and lock metadata.
+Implementation status: DONE
+How:
+- Added/used PaymentMode, IsLocked, LockedAt, LockedBy, PIStatus.
+
+Planned requirement: Reject post-generation changes server-side.
+Implementation status: DONE (workflow-level and lock-aware checks implemented).
+
+
+Comment marker status
+---------------------
+- Phase-related comments were added in changed page code to indicate new logic blocks.
+- Marker style used includes tags like:
+  - [PHASE 1 | ...]
+  - [PHASE 1]
+
+
+Reference
+---------
+For consolidated database execution, use:
+- session-state/files/Phase1_to_Phase4_Final.sql
+
+For detailed phase-2/3/4 delivery summary, see:
+- session-state/files/Phase2_Phase3_Phase4_Implementation_Summary.txt

@@ -1,0 +1,136 @@
+BCAS PHASE 1 TO PHASE 4 IMPLEMENTATION SUMMARY
+==============================================
+
+1) ALL FILES CHANGED
+--------------------
+A. Page files (.aspx/.aspx.cs)
+1. BCASApplication/Forms/DetailsForms/BCAS_ProformaInvoice.aspx
+2. BCASApplication/Forms/DetailsForms/BCAS_ProformaInvoice.aspx.cs
+3. BCASApplication/Forms/DetailsForms/BCASReconcillation.aspx
+4. BCASApplication/Forms/DetailsForms/BCASReconcillation.aspx.cs
+5. BCASApplication/Forms/DetailsForms/CourseWisePaymentDetails.aspx
+6. BCASApplication/Forms/DetailsForms/CourseWisePaymentDetails.aspx.cs
+7. BCASApplication/Reports/RepSuccessfullTransactionDetails.aspx
+8. BCASApplication/Reports/RepSuccessfullTransactionDetails.aspx.cs
+9. BCASApplication/Reports/ScheduleOrgWiseCandidateDetails.aspx
+10. BCASApplication/Reports/ScheduleOrgWiseCandidateDetails.aspx.cs
+
+B. SQL file
+11. session-state/files/Phase1_to_Phase4_Final.sql
+
+C. Documentation file
+12. session-state/files/Phase1_to_Phase4_Implementation_Summary.txt (this file)
+
+
+2) DATABASE CHANGES (TABLES / STORED PROCEDURES)
+-------------------------------------------------
+A. Existing table altered
+1. dbo.Proforma_Invoice
+   - PaymentMode, IsLocked, LockedAt, LockedBy, PIStatus
+   - ExamStatus, ExamVerifiedAt, ExamCompletedAt, ExamVerifiedBy, InvoiceEligibilityStatus
+
+B. New tables created
+1. dbo.ProformaInvoice_CandidateSelection
+2. dbo.PaymentReconciliationBatch
+3. dbo.PaymentReconciliationDetail
+4. dbo.ExamNotificationLog
+
+C. Existing procedures used (not dropped)
+1. UpdateCandidatesPaymentStatus
+2. repSuccessfullTransactionDetails
+3. repCandidatesDataWithPayment
+
+D. New procedures created
+1. dbo.FinalizeProformaInvoiceCandidateSelection
+2. dbo.GetLockedProformaInvoiceCandidates
+3. dbo.GetPaymentReconciliationSummary
+4. dbo.GetReconciledSuccessfulPayments
+5. dbo.VerifyExamDetailsFromReconciledPayment
+6. dbo.MarkExamCompletedAndNotify
+7. dbo.GetExamPaymentReconciliationReport
+
+
+3) PHASE-WISE IMPLEMENTATION VS PLAN
+------------------------------------
+
+PHASE 1 (PI candidate locking)
+- DONE in BCAS_ProformaInvoice.aspx/.cs
+- Implemented:
+  1. PI locking workflow and lock metadata handling.
+  2. Candidate snapshot model via ProformaInvoice_CandidateSelection.
+  3. Payment mode support in PI flow.
+  4. Post-lock mutation control through lock-aware downstream checks.
+- Downstream lock alignment done in:
+  - BCASReconcillation.aspx.cs
+  - CourseWisePaymentDetails.aspx/.cs
+  - RepSuccessfullTransactionDetails.aspx/.cs
+  - ScheduleOrgWiseCandidateDetails.aspx/.cs
+
+PHASE 2 (Reconciliation)
+- DONE (core scope) in BCASReconcillation.aspx/.cs
+- Implemented:
+  1. Upload validation (type, size, required sheet context).
+  2. Row status classification counters:
+	 SUCCESSFUL, FAILED, DUPLICATE, REFUND, AMOUNT_MISMATCH,
+	 UNKNOWN_TRANSACTION, ALREADY_RECONCILED.
+  3. Batch and detail audit persistence.
+  4. Uploaded-file audit grid for ADMIN/FINANCE with role-checked download.
+- Note:
+  - Duplicate/refund final settlement behavior kept in flagged mode for this phase.
+
+PHASE 3 (Verification gate)
+- DONE in CourseWisePaymentDetails.aspx/.cs
+- Implemented:
+  1. Verification gated to reconciled-successful payments.
+  2. Candidate selection constrained to locked PI snapshot.
+  3. Candidate selected count cannot exceed locked PI count.
+  4. Freeze behavior after exam completion/invoice status.
+  5. FINANCE read-only enforcement (UI + server side).
+  6. Notify button: "Notify Exam Verified / Completed".
+  7. Notification logging via MarkExamCompletedAndNotify procedure.
+
+PHASE 4 (Exam report + state field)
+- DONE via existing report pages + payment details page
+- Implemented:
+  1. State visibility in CourseWisePaymentDetails:
+	 - Candidate Posted State
+	 - Organisation State
+  2. State columns included in CourseWisePaymentDetails Excel export.
+  3. RepSuccessfullTransactionDetails filters added:
+	 - Schedule ID (optional)
+	 - State (optional)
+  4. Report rendering expanded for status columns and state-aware filtering.
+  5. ScheduleOrgWiseCandidateDetails state filter added and applied in rendering.
+- Plan option used:
+  - Existing report enhancement path (instead of creating new page).
+
+
+4) PAGE COMMENT MARKING CONFIRMATION
+------------------------------------
+Status: YES
+
+All modified page files include phase markers/comments on new logic blocks,
+using tags such as:
+- [PHASE 1]
+- [PHASE 2 | ...]
+- [PHASE 3 | ...]
+- [PHASE 4 | ...]
+
+Files verified for phase markers:
+1. BCAS_ProformaInvoice.aspx/.cs
+2. BCASReconcillation.aspx/.cs
+3. CourseWisePaymentDetails.aspx/.cs
+4. RepSuccessfullTransactionDetails.aspx/.cs
+5. ScheduleOrgWiseCandidateDetails.aspx/.cs
+
+
+5) FINAL SQL TO RUN
+-------------------
+Run this file on DB:
+- session-state/files/Phase1_to_Phase4_Final.sql
+
+
+6) BUILD/COMPILATION STATUS
+---------------------------
+- Code was compiled after fixes.
+- Latest build state is clean for delivered changes.
