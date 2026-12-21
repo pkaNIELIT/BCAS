@@ -443,6 +443,21 @@ Not implemented in this plan:
 
 Their approval text must be available before Items D and K are implemented.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 3. EXISTING PAGES TO UPDATE
 
 Core PI and selection:
@@ -475,12 +490,41 @@ Reports:
 - BCASApplication/Reports/ScheduleOrgWiseCandidateDetails.aspx/.cs
 - BCASApplication/Reports/RepInvoiceDwnExcel.aspx/.cs
 
+
+
+
+
+
+
+
+
+
 Navigation/menu:
 - TYP_MENUMASTER data and role/permission SQL scripts
 - MasterPage menu loading is database-driven
 - Add or update role permissions for the reconciliation report and finance reconciliation pages
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 4. NEW PAGES RECOMMENDED
+
+
 
 1. ExamPaymentReconciliationReport.aspx
    Purpose:
@@ -504,15 +548,48 @@ Navigation/menu:
 
 No new payment gateway page is required. PaymentResponse.aspx should be updated, not replaced. No new PI page is required: BCAS_ProformaInvoice.aspx should be upgraded. No new reconciliation page is strictly required: enhance BCASReconcillation.aspx.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 5. DATABASE AND STORED PROCEDURE PLAN
 
+
+
+
 Tables to add or update:
+
+
 - Proforma_Invoice: payment mode, lock status, PI status, locked time/user, exam status, invoice eligibility
+
+
 - ProformaInvoice_CandidateSelection: fixed candidate snapshot
+
+
 - PaymentReconciliationBatch: source file, upload metadata, totals
+
+
 - PaymentReconciliationDetail: per-row reconciliation status
+
+
 - ExamNotificationLog: email audit
+
+
 - Optional: ContinueWithoutPaymentApproval: approval evidence
+
+
 
 Procedures to add:
 - FinalizeProformaInvoiceCandidateSelection
@@ -524,6 +601,11 @@ Procedures to add:
 - GetExamPaymentReconciliationReport
 - MarkExamCompletedAndNotify
 
+
+
+
+
+
 Update existing procedures as needed:
 - InsertDemandNote
 - UpdateCandDemandNote
@@ -531,6 +613,10 @@ Update existing procedures as needed:
 - repSuccessfullTransactionDetails
 - GetCourseWisePaymentDetails
 - GetPaymentDetailsForTaxInvoice
+
+
+
+
 
 6. IMPLEMENTATION PHASES
 
@@ -540,11 +626,18 @@ Phase 1: PI candidate locking
 - Prevent post-generation candidate changes.
 - Add payment mode to PI.
 
+
+
+
 Phase 2: Reconciliation
 - Enhance BCASReconcillation.
 - Add batch/detail reconciliation tables.
 - Add summary and audit grid.
 - Add successful/failed/duplicate/refund/mismatch statuses.
+
+
+
+
 
 Phase 3: Verification gate
 - Update CourseWisePaymentDetails.
@@ -552,22 +645,35 @@ Phase 3: Verification gate
 - Limit candidate selection to locked PI candidate snapshot.
 - Freeze the candidate list after exam completion/invoice lock.
 
+
+
+
 Phase 4: Exam report
 - Update successful transaction report or create ExamPaymentReconciliationReport.
 - Add course, schedule, organisation, state, PI, candidate count, reconciliation, verification, exam, and invoice columns.
 
+
+
+
 Phase 5: Email notification
 - Add exam completion/verification email action.
 - Store notification log and SMTP configuration securely.
+
+
 
 Phase 6: Invoice linkage
 - Update TaxInvoiceUpload and tax invoice pages.
 - Invoice only from final verified exam records.
 - Invoice candidate count must equal locked PI count unless approved exception exists.
 
+
+
+
 Phase 7: Conditional approval workflow
 - Implement Continue Without Payment only after written approval.
 - Otherwise leave it out of the UI and keep payment as the exam gate.
+
+
 
 7. ACCEPTANCE TESTS
 

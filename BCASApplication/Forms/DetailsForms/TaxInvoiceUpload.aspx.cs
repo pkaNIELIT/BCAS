@@ -91,6 +91,10 @@ public partial class Forms_DetailsForms_TaxInvoiceUpload : System.Web.UI.Page
         string uploadStatusText = GetColumnValueSafe(rowView, "Upload_Status");
         bool hasInvoice = !string.IsNullOrEmpty(invoiceFile);
 
+        // [PHASE 6 | ITEM Invoice linkage] Upload is enabled only for invoice-eligible rows.
+        string invoiceEligibilityMessage;
+        bool canUploadInvoice = IsInvoiceUploadAllowed(Convert.ToString(rowView["Transaction_id"]), out invoiceEligibilityMessage);
+
         if (lblUploadStatus != null)
         {
             // InvoiceUploadFile (not the free-text Upload_Status column) is the source of
@@ -99,12 +103,19 @@ public partial class Forms_DetailsForms_TaxInvoiceUpload : System.Web.UI.Page
                 ? (string.IsNullOrEmpty(uploadStatusText) ? "Tax Invoice uploaded" : uploadStatusText)
                 : "Not uploaded yet";
             lblUploadStatus.ForeColor = hasInvoice ? System.Drawing.Color.Green : System.Drawing.Color.Red;
+
+            if (!canUploadInvoice)
+            {
+                lblUploadStatus.Text = lblUploadStatus.Text + " | " + invoiceEligibilityMessage;
+                lblUploadStatus.ForeColor = System.Drawing.Color.DarkOrange;
+            }
         }
 
         // UPLOAD: Only ADMIN and FINANCE can see upload section
         if (pnlUploadSection != null)
         {
             pnlUploadSection.Visible = isAdminRole || isFinanceRole;
+            pnlUploadSection.Enabled = canUploadInvoice;
         }
 
         // DOWNLOAD: ADMIN, PAYEE, and FINANCE can see download section
@@ -373,6 +384,14 @@ ORDER BY Course_Schedule.Schedule_ID DESC", con))
 
             string transactionId = Convert.ToString(row["Transaction_id"]);
 
+            string invoiceEligibilityMessage;
+            if (!IsInvoiceUploadAllowed(transactionId, out invoiceEligibilityMessage))
+            {
+                lbl_ErrorMsg.ForeColor = System.Drawing.Color.Red;
+                lbl_ErrorMsg.Text = invoiceEligibilityMessage;
+                return;
+            }
+
             int scheduleId;
             if (!TryGetRowScheduleId(row, out scheduleId))
             {
@@ -552,6 +571,91 @@ ORDER BY Course_Schedule.Schedule_ID DESC", con))
 
         orgCode = 0;
         return false;
+    }
+
+    // [PHASE 6] Invoice is allowed only after reconciled+verified flow and count match with locked PI.
+    private bool IsInvoiceUploadAllowed(string transactionId, out string message)
+    {
+        message = string.Empty;
+        int txnId;
+        if (!Int32.TryParse(transactionId, out txnId))
+        {
+            message = "Invalid transaction selected.";
+            return false;
+        }
+
+        using (SqlConnection con = new SqlConnection(ConfigurationManager.ConnectionStrings["BCASConnectionString"].ConnectionString))
+        using (SqlCommand cmd = new SqlCommand(@"
+SELECT
+    ISNULL(pi.IsLocked, 0) AS IsLocked,
+    ISNULL(ot.Exam_Details_Verified, 0) AS IsVerified,
+    ISNULL(pi.ExamStatus, '') AS ExamStatus,
+    ISNULL(pi.NoOfCandidates, 0) AS LockedCandidateCount,
+    (SELECT COUNT(*) FROM dbo.Exam_Candidate_Verification ecv WHERE ecv.Transaction_id = ot.Transaction_id) AS VerifiedCandidateCount,
+    CASE WHEN EXISTS (
+        SELECT 1 FROM dbo.PaymentReconciliationDetail d
+        WHERE d.TransactionID = ot.Transaction_id AND d.ReconciliationStatus = 'SUCCESSFUL'
+    ) THEN 1 ELSE 0 END AS IsReconciledSuccessful,
+    CASE WHEN EXISTS (
+        SELECT 1 FROM dbo.ContinueWithoutPaymentApproval a
+        WHERE a.TransactionID = ot.Transaction_id
+          AND a.IsApproved = 1
+          AND (a.ExpiryDate IS NULL OR CAST(a.ExpiryDate AS DATE) >= CAST(GETDATE() AS DATE))
+    ) THEN 1 ELSE 0 END AS HasApproval
+FROM dbo.Online_Transaction ot
+INNER JOIN dbo.Proforma_Invoice pi ON pi.ID = ot.ProformaInvoiceID
+WHERE ot.Transaction_id = @TransactionID", con))
+        {
+            cmd.Parameters.Add("@TransactionID", SqlDbType.Int).Value = txnId;
+            con.Open();
+            using (SqlDataReader reader = cmd.ExecuteReader())
+            {
+                if (!reader.Read())
+                {
+                    message = "Transaction was not found.";
+                    return false;
+                }
+
+                bool isLocked = Convert.ToInt32(reader["IsLocked"]) == 1;
+                bool isVerified = Convert.ToInt32(reader["IsVerified"]) == 1;
+                string examStatus = Convert.ToString(reader["ExamStatus"]).ToUpperInvariant();
+                int lockedCount = Convert.ToInt32(reader["LockedCandidateCount"]);
+                int verifiedCount = Convert.ToInt32(reader["VerifiedCandidateCount"]);
+                bool isReconciledSuccessful = Convert.ToInt32(reader["IsReconciledSuccessful"]) == 1;
+                bool hasApproval = Convert.ToInt32(reader["HasApproval"]) == 1;
+
+                if (!isLocked)
+                {
+                    message = "Invoice upload is blocked: PI is not locked.";
+                    return false;
+                }
+
+                if (!isReconciledSuccessful)
+                {
+                    message = "Invoice upload is blocked: payment is not reconciled as successful.";
+                    return false;
+                }
+
+                if (!isVerified || (examStatus != "VERIFIED" && examStatus != "EXAM_COMPLETED"))
+                {
+                    message = "Invoice upload is blocked: exam verification/completion is pending.";
+                    return false;
+                }
+
+                if (verifiedCount != lockedCount && !hasApproval)
+                {
+                    message = "Invoice upload is blocked: verified candidate count must match locked PI count.";
+                    return false;
+                }
+
+                if (verifiedCount != lockedCount && hasApproval)
+                {
+                    message = "Approval-based exception applied for candidate count mismatch.";
+                }
+
+                return true;
+            }
+        }
     }
 
     private string GetColumnValue(DataRow row, string columnName)

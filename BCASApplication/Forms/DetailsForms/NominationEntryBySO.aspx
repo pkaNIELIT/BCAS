@@ -66,10 +66,19 @@
             
                     </td>
                 </tr>
+                 <tr>
+                     <td width="30%">&nbsp;</td>
+                     <td width="70%">
+                         <%-- [PHASE 7 | ITEM I] Payment window warning + issue report action. --%>
+                         <asp:Label ID="lblPaymentWindowWarn" runat="server" ForeColor="#CC6600" Font-Bold="true"></asp:Label>
+                         <br />
+                         <asp:Button ID="btnReportIssue" runat="server" Text="Report Payment Window Issue" CausesValidation="false" OnClick="btnReportIssue_Click" />
+                     </td>
+                 </tr>
                  <tr align="left">
-                    <td width="30%">
-            <asp:Label ID="lblSearch" runat="server" Text="Registration Number"></asp:Label>
-                    </td>
+                     <td width="30%">
+             <asp:Label ID="lblSearch" runat="server" Text="Registration Number"></asp:Label>
+                     </td>
                     <td width="70%">
         
             <asp:TextBox ID="txtRegNo" runat="server" Width="250px" MaxLength="8" TabIndex="3"></asp:TextBox>

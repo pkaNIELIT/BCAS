@@ -23,9 +23,6 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
     TYP_BCAS_Approval objBCAS = new TYP_BCAS_Approval();
     Table tbl = new Table();
 
-    protected TextBox txtStateFilter;
-    protected TextBox txtScheduleFilter;
-
     private T FindControlDeep<T>(Control root, string id) where T : Control
     {
         if (root == null)
@@ -64,6 +61,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
 
     private TextBox StateFilterTextBox { get { return RequireControl<TextBox>("txtStateFilter"); } }
     private TextBox ScheduleFilterTextBox { get { return RequireControl<TextBox>("txtScheduleFilter"); } }
+    private TextBox CourseFilterTextBox { get { return RequireControl<TextBox>("txtCourseFilter"); } }
     protected void Page_Load(object sender, EventArgs e)
     {
         cv1.ValueToCompare = DateTime.Now.ToShortDateString();
@@ -211,6 +209,7 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
 
         DataTable filtered = source.Clone();
         string stateFilter = StateFilterTextBox.Text.Trim();
+        string courseFilter = CourseFilterTextBox.Text.Trim();
         int scheduleId;
         bool hasScheduleFilter = Int32.TryParse(ScheduleFilterTextBox.Text.Trim(), out scheduleId) && scheduleId > 0;
 
@@ -233,6 +232,15 @@ public partial class Reports_RepSuccessfullTransactionDetails : System.Web.UI.Pa
                 bool stateMatched = candidateState.IndexOf(stateFilter, StringComparison.OrdinalIgnoreCase) >= 0
                     || orgState.IndexOf(stateFilter, StringComparison.OrdinalIgnoreCase) >= 0;
                 if (!stateMatched)
+                {
+                    continue;
+                }
+            }
+
+            if (courseFilter.Length > 0)
+            {
+                string course = GetRowValue(row, "Course_Name", "Course");
+                if (course.IndexOf(courseFilter, StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     continue;
                 }

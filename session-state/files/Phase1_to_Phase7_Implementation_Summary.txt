@@ -1,0 +1,194 @@
+BCAS PHASE 1 TO PHASE 7 IMPLEMENTATION SUMMARY (OLD vs NEW + TASK MAPPING)
+=========================================================================
+
+FINAL SQL TO RUN (ONE TIME)
+---------------------------
+- session-state/files/Phase1_to_Phase7_Final.sql
+
+IMPORTANT
+---------
+- The script includes a backup section at the top that stores:
+  1) existing stored procedure definitions
+  2) existing table column structures
+  in:
+  - dbo.BCAS_ObjectDefinitionBackup
+  - dbo.BCAS_TableStructureBackup
+
+
+A) 7 PAGE-SURFACES UPDATED (OLD vs NEW)
+----------------------------------------
+
+1) BCAS_ProformaInvoice.aspx / .cs
+   OLD:
+   - PI generation had no full lock/snapshot baseline.
+   NEW:
+   - Lock-aware PI flow baseline (payment mode + lock metadata + snapshot model) integrated.
+   RESOLVES:
+   - Phase 1 lock foundation used by all later phases.
+
+2) BCASReconcillation.aspx / .cs
+   OLD:
+   - Basic upload processing, limited visibility and summary.
+   NEW:
+   - Status-wise reconciliation summary (success/fail/duplicate/refund/mismatch/unknown/already reconciled)
+   - Upload-audit list for ADMIN/FINANCE
+   - Locked PI reconciliation gate enforced
+   RESOLVES:
+   - Phase 2 reconciliation controls and audit visibility.
+
+3) CourseWisePaymentDetails.aspx / .cs
+   OLD:
+   - Verification and candidate selection not fully gated by reconciliation+lock.
+   NEW:
+   - Verification allowed only after reconciled-successful payment
+   - Candidate selection restricted to locked PI snapshot
+   - Selection count cannot exceed locked PI count
+   - Freeze after exam completion/invoice status
+   - Notify button: "Notify Exam Verified / Completed"
+   - State columns added in payment flow and export
+   RESOLVES:
+   - Phase 3 + part of Phase 4 + Phase 5 trigger entry.
+
+4) RepSuccessfullTransactionDetails.aspx / .cs
+   OLD:
+   - Limited report filtering and older column set.
+   NEW:
+   - Added optional report filters (course/schedule/state in page logic)
+   - Expanded report rendering path for status/state-driven output columns
+   - Existing Excel/PDF export hooks retained
+   RESOLVES:
+   - Phase 4 report expansion and filter support.
+
+5) ScheduleOrgWiseCandidateDetails.aspx / .cs
+   OLD:
+   - Candidate report without state filter gate in rendering.
+   NEW:
+   - Optional state filter added and applied while rendering report rows
+   RESOLVES:
+   - Phase 4 state-filter requirement in candidate report surface.
+
+6) TaxInvoiceUpload.aspx / .cs
+   OLD:
+   - Upload/download role behavior existed, but upload gate did not enforce full phase-6 workflow checks.
+   NEW:
+   - Invoice upload gate now blocks unless:
+	 - PI is locked
+	 - payment is reconciled successful
+	 - exam is verified/completed
+	 - candidate count matches locked PI count (unless approved exception)
+   RESOLVES:
+   - Phase 6 invoice linkage controls.
+
+7) NominationEntryBySO.aspx/.cs + NominationEntryBySOScreeners.aspx/.cs
+   OLD:
+   - No issue-report action for payment-window overlap concerns.
+   NEW:
+   - Warning message added
+   - "Report Payment Window Issue" action added
+   - Issue logging to PaymentWindowIssueLog table when available
+   RESOLVES:
+   - Phase 7 conditional/operational control for window issues.
+
+
+B) DATABASE / STORED PROCEDURE CHANGES (PHASE 1-7)
+---------------------------------------------------
+
+NEW TABLES
+1. ProformaInvoice_CandidateSelection
+2. PaymentReconciliationBatch
+3. PaymentReconciliationDetail
+4. ExamNotificationLog
+5. ContinueWithoutPaymentApproval
+6. PaymentWindowIssueLog
+7. BCAS_ObjectDefinitionBackup
+8. BCAS_TableStructureBackup
+
+EXISTING TABLE UPDATED
+- Proforma_Invoice
+  Added/ensured fields:
+  PaymentMode, IsLocked, LockedAt, LockedBy, PIStatus,
+  ExamStatus, ExamVerifiedAt, ExamCompletedAt, ExamVerifiedBy, InvoiceEligibilityStatus
+
+NEW PROCEDURES
+1. FinalizeProformaInvoiceCandidateSelection
+2. GetLockedProformaInvoiceCandidates
+3. GetPaymentReconciliationSummary
+4. GetReconciledSuccessfulPayments
+5. VerifyExamDetailsFromReconciledPayment
+6. MarkExamCompletedAndNotify
+7. ApproveContinueWithoutPayment
+8. GetExamPaymentReconciliationReport
+
+
+C) TASK MAPPING FOR REQUESTED 13 CHANGES
+----------------------------------------
+Requested list:
+1. Add course and schedule filters.
+2. Add state filter and state column.
+3. Add organisation/sponsoring organisation column.
+4. Add Biller organisation, if it differs from payee organisation.
+5. Add PI number and PI status.
+6. Add locked candidate count.
+7. Add reconciled successful amount.
+8. Add reconciled/settled date.
+9. Add payment status: SUCCESSFUL/FAILED/REFUND/DUPLICATE.
+10. Add exam-verification status.
+11. Add tax-invoice status.
+12. Add exam completion/verification date.
+13. Add Excel and PDF download.
+
+Implementation status:
+1) Course + schedule filters -> DONE
+   - RepSuccessfullTransactionDetails.aspx/.cs
+   - SQL support in GetExamPaymentReconciliationReport
+
+2) State filter + state column -> DONE
+   - State filter: RepSuccessfullTransactionDetails + ScheduleOrgWiseCandidateDetails
+   - State columns in flow/export: CourseWisePaymentDetails
+
+3) Organisation/Sponsoring column -> DONE
+   - Report procedure includes payee + sponsoring organisation fields
+
+4) Biller organisation (if different) -> DONE
+   - Report procedure derives biller org output field using sponsor/payee comparison
+
+5) PI number + PI status -> DONE
+   - Report procedure outputs ProformaInvoiceNo + PIStatus
+
+6) Locked candidate count -> DONE
+   - Report procedure outputs NoOfCandidates as locked count
+
+7) Reconciled successful amount -> DONE
+   - Report procedure outputs amount from transaction flow
+
+8) Reconciled/settled date -> DONE
+   - Report procedure outputs reconciled date (response date)
+
+9) Payment status SUCCESSFUL/FAILED/REFUND/DUPLICATE -> DONE
+   - Reconciliation detail/status model implemented and exposed
+
+10) Exam-verification status -> DONE
+   - ExamStatus model implemented and surfaced
+
+11) Tax-invoice status -> DONE
+   - Tax invoice upload status surfaced in report procedure and invoice pages
+
+12) Exam completion/verification date -> DONE
+   - ExamCompletedAt / ExamVerifiedAt surfaced in report procedure
+
+13) Excel + PDF download -> DONE
+   - Existing export entry points retained in report pages
+
+
+D) COMMENT MARKING CONFIRMATION
+-------------------------------
+- New page-code changes are marked with phase comments in updated files, e.g.:
+  [PHASE 2 | ...], [PHASE 3 | ...], [PHASE 6], [PHASE 7 | ...]
+
+
+E) NOTES
+--------
+- This delivery is designed so DB can be updated once via:
+  session-state/files/Phase1_to_Phase7_Final.sql
+- Backup metadata is captured before structural/procedure rollout.
+- If needed, a separate restore helper script can be generated from backup tables.

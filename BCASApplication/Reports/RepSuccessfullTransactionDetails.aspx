@@ -104,6 +104,14 @@
 
                     <tr align="left">
                         <td width="30%">
+                            <asp:Label ID="lblCourseFilter" runat="server" Text="Course (Optional)"></asp:Label>
+                        </td>
+                        <td width="70%">
+                            <asp:TextBox ID="txtCourseFilter" runat="server"></asp:TextBox>
+                        </td>
+                    </tr>
+                    <tr align="left">
+                        <td width="30%">
                             <asp:Label ID="lblScheduleFilter" runat="server" Text="Schedule ID (Optional)"></asp:Label>
                         </td>
                         <td width="70%">

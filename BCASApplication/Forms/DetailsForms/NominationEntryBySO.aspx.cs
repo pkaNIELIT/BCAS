@@ -45,11 +45,14 @@ public partial class Forms_DetailsForms_NominationEntryBySO : System.Web.UI.Page
                     lblOrgName.Text = "Sponsoring Organisation: " + Session["OrgName"].ToString();
                 }
 
-                
-            }
-        }
 
-        GridView1.Visible = false;
+                }
+            }
+
+            // [PHASE 7 | ITEM I] Payment window overlap warning shown before nomination.
+            lblPaymentWindowWarn.Text = "Please verify payment window and last payment date for this schedule before nomination. Use the issue-report button for overlap problems.";
+
+            GridView1.Visible = false;
         grdPrevCourses.Visible = false;
         grdWorkingExp.Visible = false;
 
@@ -248,6 +251,55 @@ public partial class Forms_DetailsForms_NominationEntryBySO : System.Web.UI.Page
     {
         GridView1.Visible = true;
         divBilling.Visible = true;
+    }
+
+    protected void btnReportIssue_Click(object sender, EventArgs e)
+    {
+        try
+        {
+            using (SqlConnection con = new SqlConnection(ConfigurationManager.ConnectionStrings["BCASConnectionString"].ConnectionString))
+            using (SqlCommand cmd = new SqlCommand(@"
+IF OBJECT_ID('dbo.PaymentWindowIssueLog', 'U') IS NOT NULL
+BEGIN
+    INSERT INTO dbo.PaymentWindowIssueLog
+    (
+        PageName,
+        ScheduleID,
+        OrganisationCode,
+        UserId,
+        BrowserTime,
+        Remarks,
+        CreatedAt
+    )
+    VALUES
+    (
+        'NominationEntryBySO',
+        @ScheduleID,
+        @OrganisationCode,
+        @UserId,
+        @BrowserTime,
+        @Remarks,
+        GETDATE()
+    )
+END", con))
+            {
+                cmd.Parameters.AddWithValue("@ScheduleID", ddlSchedule.SelectedValue);
+                cmd.Parameters.AddWithValue("@OrganisationCode", Convert.ToString(Session["UserOrg"]));
+                cmd.Parameters.AddWithValue("@UserId", Convert.ToString(Session["UserId"]));
+                cmd.Parameters.AddWithValue("@BrowserTime", DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"));
+                cmd.Parameters.AddWithValue("@Remarks", "Payment window overlap / schedule issue reported from NominationEntryBySO.");
+                con.Open();
+                cmd.ExecuteNonQuery();
+            }
+
+            lblError.Text = "Issue reported successfully. Admin/Finance will review.";
+            lblError.Visible = true;
+        }
+        catch
+        {
+            lblError.Text = "Unable to report issue right now. Please contact support.";
+            lblError.Visible = true;
+        }
     }
 
     protected void btnUpdatePayee_Click(object sender, EventArgs e)
