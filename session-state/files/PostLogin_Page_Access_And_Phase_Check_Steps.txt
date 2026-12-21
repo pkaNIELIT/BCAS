@@ -1,0 +1,182 @@
+BCAS POST-LOGIN PAGE ACCESS + PHASE CHECK STEPS
+================================================
+
+Purpose
+-------
+This guide tells you, step-by-step after login:
+1) how to open and verify the pages you currently have in menu,
+2) how to validate the Phase-1 to Phase-7 flow quickly,
+3) what to do if a page is not accessible.
+
+
+A. QUICK SUMMARY OF WHAT WAS IMPLEMENTED
+----------------------------------------
+Main flow pages updated:
+1. BCAS Generate Demand Note
+   - ~/Forms/DetailsForms/BCAS_ProformaInvoice.aspx (MenuItemCode 83)
+2. BCAS Reconcillation
+   - ~/Forms/DetailsForms/BCASReconcillation.aspx (MenuItemCode 86)
+3. Course-wise Payment Details
+   - ~/Forms/DetailsForms/CourseWisePaymentDetails.aspx (MenuItemCode 98)
+4. Successful Payments report
+   - ~/Reports/RepSuccessfullTransactionDetails.aspx (MenuItemCode 89)
+5. Candidate Detail report (Location/Schedule)
+   - ~/Reports/ScheduleOrgWiseCandidateDetails.aspx (MenuItemCode 88)
+6. Tax Invoice Upload
+   - ~/Forms/DetailsForms/TaxInvoiceUpload.aspx (MenuItemCode 101)
+7. Nomination (SO + Screeners) issue-report warning updates
+   - ~/Forms/DetailsForms/NominationEntryBySO.aspx (MenuItemCode 15)
+   - ~/Forms/DetailsForms/NominationEntryBySOScreeners.aspx (MenuItemCode 79)
+
+Also available in your menu for invoice downloads:
+- BCAS Tax Invoice Download: ~/Forms/DetailsForms/BCAS_TaxInvoice.aspx (MenuItemCode 96)
+- BCAS Tax Invoice Excel Download: ~/Reports/RepInvoiceDwnExcel.aspx (MenuItemCode 97)
+
+
+B. STEP-BY-STEP AFTER LOGIN (END-TO-END CHECK)
+-----------------------------------------------
+
+Step 1: Login check
+- Login with user that has ADMIN or FINANCE + Payments/Reports access.
+- Confirm top menus visible: Payments, Reports, Masters (as per your role).
+
+Step 2: Open PI generation page (Phase 1)
+- Menu path: Payments -> BCAS Generate Demand Note (83)
+- URL: ~/Forms/DetailsForms/BCAS_ProformaInvoice.aspx
+- Verify:
+  1) Schedule selection works
+  2) Candidate selection appears
+  3) Payment mode/PI lock workflow is visible
+  4) PI can be generated and candidate count gets fixed
+
+Step 3: Open Reconciliation page (Phase 2)
+- Menu path: Payments -> BCAS Reconcillation (86)
+- URL: ~/Forms/DetailsForms/BCASReconcillation.aspx
+- Verify:
+  1) Upload accepts xls/xlsx
+  2) PaymentRecords sheet note/validation is shown
+  3) Summary counters show status categories
+  4) Uploaded files audit grid appears (ADMIN/FINANCE)
+
+Step 4: Open Course-wise Payment Details (Phase 3)
+- Menu path: Payments -> Course-wise Payment Details (98)
+- URL: ~/Forms/DetailsForms/CourseWisePaymentDetails.aspx
+- Verify:
+  1) Only reconciled-successful rows proceed for verification
+  2) Verify action behaves role-wise (FINANCE read-only)
+  3) Candidate selection does not exceed locked PI count
+  4) Notify button exists: "Notify Exam Verified / Completed"
+
+Step 5: Open Successful Payments report (Phase 4)
+- Menu path: Reports -> Successful Payments (89)
+- URL: ~/Reports/RepSuccessfullTransactionDetails.aspx
+- Verify:
+  1) Filters present (course/schedule/state/date)
+  2) Report columns include PI and status fields
+  3) Excel/PDF export buttons work
+
+Step 6: Open Candidate Detail report (Phase 4)
+- Menu path: Reports -> Candidate Detail Report (88)
+- URL: ~/Reports/ScheduleOrgWiseCandidateDetails.aspx
+- Verify:
+  1) State filter available
+  2) Report data renders with state-aware filtering
+  3) Excel/PDF export still works
+
+Step 7: Open Tax Invoice Upload (Phase 6)
+- Menu path: Payments -> Tax Invoice Upload (101)
+- URL: ~/Forms/DetailsForms/TaxInvoiceUpload.aspx
+- Verify upload gating:
+  1) Invoice upload blocked if PI not locked
+  2) blocked if reconciliation not successful
+  3) blocked if exam not verified/completed
+  4) blocked if candidate count mismatch (unless approval exception exists)
+
+Step 8: Open Tax Invoice download pages
+- Masters -> BCAS Tax Invoice Download (96)
+- Reports -> BCAS Tax Invoice Excel Download (97)
+- Verify files are downloadable for allowed roles.
+
+Step 9: Open Nomination pages warning/report action (Phase 7)
+- Nomination -> Nominate Employee (15)
+- Screeners -> Nominate Employee for Screeners (79)
+- Verify:
+  1) Payment-window warning text shown
+  2) "Report Payment Window Issue" button visible
+
+
+C. IF YOU CANNOT ACCESS A PAGE (MOST IMPORTANT)
+-----------------------------------------------
+
+Use this exact checklist for each inaccessible page:
+
+1) Confirm menu entry exists for your role
+- Go: User Management -> Assign Forms to Roles (UserRoleForm.aspx)
+- Ensure the role includes that FormName.
+
+2) Confirm user has that role
+- Go: User Management -> Assign Roles to User (UserInRoles.aspx)
+- Check current login user has ADMIN/FINANCE or required role.
+
+3) Check menu-parent visibility
+- Parent menu must be visible too:
+  - Payments parent = MenuItemCode 38
+  - Reports parent = MenuItemCode 16
+  - Masters parent = MenuItemCode 22
+
+4) Try direct URL manually
+- Paste page URL in browser.
+- If redirected to Home.aspx:
+  - session expired OR role/form mapping missing OR page has access guard.
+
+5) Confirm page file actually exists in project
+- Example:
+  - BCAS_TaxInvoice.aspx exists
+  - TaxInvoiceUpload.aspx exists
+
+6) If menu visible but click fails
+- Check browser console/network for 302/500.
+- Re-login and retry (session timeout is common in this app).
+
+7) If only some users fail
+- It is almost always role + form mapping mismatch.
+
+
+D. PAGE ACCESS EXPECTED BY ROLE (PRACTICAL)
+-------------------------------------------
+- ADMIN:
+  - should access all above pages
+- FINANCE:
+  - reconciliation and invoice pages should be accessible
+  - in CourseWisePaymentDetails, should be read-only for verification edits
+- PAYEE/SPONSORING:
+  - should see only permitted payment/report pages per mapping
+
+
+E. QUICK TEST ORDER (RECOMMENDED)
+---------------------------------
+Use this sequence every time:
+1) 83 BCAS_ProformaInvoice
+2) 86 BCASReconcillation
+3) 98 CourseWisePaymentDetails
+4) 89 RepSuccessfullTransactionDetails
+5) 101 TaxInvoiceUpload
+6) 96 BCAS_TaxInvoice (download)
+7) 88 ScheduleOrgWiseCandidateDetails
+
+
+F. SQL SCRIPT TO EXECUTE ONCE
+-----------------------------
+Use this final script:
+- session-state/files/Phase1_to_Phase7_Final.sql
+
+It already includes backup capture at top before making changes.
+
+
+G. WHAT TO SEND IF A PAGE STILL FAILS
+-------------------------------------
+Send these 4 items for quick fix:
+1) Login user id + roles
+2) Menu code + page URL
+3) Error message / screenshot
+4) Whether direct URL opens or redirects to Home.aspx

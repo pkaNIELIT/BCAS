@@ -1054,13 +1054,14 @@ OUTER APPLY
 ) candidateState
 WHERE
     ot.Response_Status_Code = '0300'
-    AND ISNULL(recon.ReconciliationStatus, '') = 'SUCCESSFUL'
+    -- [PHASE 3 FIX] Keep list visible for all successful payments; verification/candidate save remain gated to reconciled-success only.
     AND (@ScheduleID = 0 OR cs.Schedule_ID = @ScheduleID)
     AND (@FromDate IS NULL OR CAST(ot.Response_Date AS DATE) >= @FromDate)
     AND (@ToDate IS NULL OR CAST(ot.Response_Date AS DATE) <= @ToDate)
     AND
     (
         UPPER(ISNULL(@RoleName, '')) LIKE '%ADMIN%'
+        OR UPPER(ISNULL(@RoleName, '')) LIKE '%FINANCE%'
         OR
         (
             UPPER(ISNULL(@RoleName, '')) LIKE '%PAYEE%'
@@ -1073,12 +1074,6 @@ WHERE
                 OR UPPER(ISNULL(@RoleName, '')) LIKE '%SPONSORING%'
             )
             AND ISNULL(ot.Sponsoring_Organisation_Code, 0) = @OrganisationCode
-        )
-        OR
-        (
-            -- finance sees ONLY verified payments
-            UPPER(ISNULL(@RoleName, '')) LIKE '%FINANCE%'
-            AND ISNULL(ot.Exam_Details_Verified, 0) = 1
         )
     )
 ORDER BY

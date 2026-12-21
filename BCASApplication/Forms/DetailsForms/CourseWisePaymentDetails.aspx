@@ -92,6 +92,9 @@
                 <tr>
                     <td class="payment-actions">&nbsp;</td>
                     <td class="payment-actions">
+                        <%-- [PHASE 3 FIX] Explicit search action restored so users can fetch data on demand. --%>
+                        <asp:Button ID="btnSearch" runat="server" CausesValidation="False" ForeColor="#000099" Text="Search" OnClick="btnSearch_Click" />
+                        &nbsp;
                         <asp:Button ID="btnClear" runat="server" CausesValidation="False" ForeColor="#000099" Text="Clear" OnClick="btnClear_Click" />
                         &nbsp;
                         <asp:Button ID="btnExportExcel" runat="server" CausesValidation="False" ForeColor="#000099" Text="Download Excel" OnClick="btnExportExcel_Click" />
