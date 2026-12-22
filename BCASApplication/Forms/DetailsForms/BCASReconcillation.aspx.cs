@@ -390,6 +390,87 @@ public partial class Forms_DetailsForms_BCASReconcillation : System.Web.UI.Page
         btndownload.Visible = false;
     }
 
+    protected void btnDownloadSample_Click(object sender, EventArgs e)
+    {
+        string fileName = "BCAS_PaymentRecords_Sample.xls";
+        Response.Clear();
+        Response.Buffer = true;
+        Response.ContentType = "application/vnd.ms-excel";
+        Response.AddHeader("content-disposition", "attachment;filename=" + fileName);
+        Response.ContentEncoding = Encoding.UTF8;
+        Response.Write(BuildSamplePaymentRecordsWorkbookXml());
+        Response.Flush();
+        HttpContext.Current.ApplicationInstance.CompleteRequest();
+    }
+
+    private string BuildSamplePaymentRecordsWorkbookXml()
+    {
+        string[] headers = new string[]
+        {
+            "Biller Name", "Debit Type", "Narration", "Pay Mode", "Product Code", "BD Ref No", "OurID", "Transaction ID", "Ref 2", "Ref 3", "Ref 4", "Created On", "Gross Amount (Rs.Ps)", "Charges (Rs.Ps)", "Service Tax (Rs.Ps)", "Surcharge (Rs.Ps)", "TDS (Rs.Ps)", "Amount"
+        };
+
+        string[][] rows = new string[][]
+        {
+            new string[] { "NIELITPGI", "NA", "NA", "NODALNEFT", "DIRECT", "CHD5IR714Q5O94", "8383440", "20251209-10220990", "100039", "BCAS01", "100039", "09/12/2025", "14160.00", "0.00", "0.00", "0.00", "0.00", "14160.00" },
+            new string[] { "NIELITPGI", "NA", "NA", "NODALNEFT", "DIRECT", "CHD51Q214QASPH", "8383867", "20251209-10220991", "100054", "BCAS01", "100054", "09/12/2025", "2655.00", "0.00", "0.00", "0.00", "0.00", "2655.00" },
+            new string[] { "NIELITPGI", "NA", "NA", "NODALNEFT", "DIRECT", "CHD52R314QBX9M", "8384001", "20251210-10221002", "100055", "BCAS01", "100055", "10/12/2025", "5000.00", "0.00", "0.00", "0.00", "0.00", "5000.00" }
+        };
+
+        StringBuilder sb = new StringBuilder();
+        sb.Append("<?xml version=\"1.0\"?>");
+        sb.Append("<?mso-application progid=\"Excel.Sheet\"?>");
+        sb.Append("<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" ");
+        sb.Append("xmlns:o=\"urn:schemas-microsoft-com:office:office\" ");
+        sb.Append("xmlns:x=\"urn:schemas-microsoft-com:office:excel\" ");
+        sb.Append("xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">");
+        sb.Append("<Styles>");
+        sb.Append("<Style ss:ID=\"Header\"><Font ss:Bold=\"1\"/><Interior ss:Color=\"#D9E1F2\" ss:Pattern=\"Solid\"/></Style>");
+        sb.Append("</Styles>");
+        sb.Append("<Worksheet ss:Name=\"PaymentRecords\">");
+        sb.Append("<Table>");
+
+        sb.Append("<Row>");
+        foreach (string header in headers)
+        {
+            AppendSpreadsheetCell(sb, header, "String", "Header");
+        }
+        sb.Append("</Row>");
+
+        foreach (string[] row in rows)
+        {
+            sb.Append("<Row>");
+            for (int i = 0; i < row.Length; i++)
+            {
+                AppendSpreadsheetCell(sb, row[i], i == 17 ? "Number" : "String", null);
+            }
+            sb.Append("</Row>");
+        }
+
+        sb.Append("</Table>");
+        sb.Append("</Worksheet>");
+        sb.Append("</Workbook>");
+
+        return sb.ToString();
+    }
+
+    private static void AppendSpreadsheetCell(StringBuilder sb, string value, string dataType, string styleId)
+    {
+        if (!string.IsNullOrEmpty(styleId))
+        {
+            sb.Append("<Cell ss:StyleID=\"").Append(styleId).Append("\">");
+        }
+        else
+        {
+            sb.Append("<Cell>");
+        }
+
+        sb.Append("<Data ss:Type=\"").Append(dataType).Append("\">");
+        sb.Append(System.Security.SecurityElement.Escape(value ?? string.Empty));
+        sb.Append("</Data>");
+        sb.Append("</Cell>");
+    }
+
     protected void gvUploadedFiles_PageIndexChanging(object sender, GridViewPageEventArgs e)
     {
         gvUploadedFiles.PageIndex = e.NewPageIndex;

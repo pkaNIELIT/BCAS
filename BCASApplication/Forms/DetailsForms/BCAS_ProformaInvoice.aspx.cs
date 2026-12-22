@@ -271,23 +271,31 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
         string conStr = ConfigurationManager.ConnectionStrings["BCASConnectionString"].ConnectionString;
 
         using (SqlConnection con = new SqlConnection(conStr))
-        using (SqlCommand cmd = new SqlCommand(@"
-            SELECT sel.Registration_Number,
-                   ISNULL(pi.ProformaInvoiceNo, CAST(pi.ID AS VARCHAR(50))) AS PINumber
-            FROM dbo.ProformaInvoice_CandidateSelection sel
-            INNER JOIN dbo.Proforma_Invoice pi ON pi.ID = sel.ProformaInvoiceID
-            WHERE sel.Schedule_ID = @Schedule_ID
-              AND ISNULL(pi.IsLocked, 0) = 1", con))
         {
-            cmd.Parameters.AddWithValue("@Schedule_ID", scheduleId);
             con.Open();
-            using (SqlDataReader reader = cmd.ExecuteReader())
+            if (!IsProformaInvoiceCandidateSelectionTableAvailable(con, null))
             {
-                while (reader.Read())
+                lblerror.Text = GetMissingSelectionTableMessage();
+                return map;
+            }
+
+            using (SqlCommand cmd = new SqlCommand(@"
+                SELECT sel.Registration_Number,
+                       ISNULL(pi.ProformaInvoiceNo, CAST(pi.ID AS VARCHAR(50))) AS PINumber
+                FROM dbo.ProformaInvoice_CandidateSelection sel
+                INNER JOIN dbo.Proforma_Invoice pi ON pi.ID = sel.ProformaInvoiceID
+                WHERE sel.Schedule_ID = @Schedule_ID
+                  AND ISNULL(pi.IsLocked, 0) = 1", con))
+            {
+                cmd.Parameters.AddWithValue("@Schedule_ID", scheduleId);
+                using (SqlDataReader reader = cmd.ExecuteReader())
                 {
-                    int regNo = Convert.ToInt32(reader[0]);
-                    string piNo = Convert.ToString(reader[1]);
-                    map[regNo] = "LOCKED - PI " + piNo;
+                    while (reader.Read())
+                    {
+                        int regNo = Convert.ToInt32(reader[0]);
+                        string piNo = Convert.ToString(reader[1]);
+                        map[regNo] = "LOCKED - PI " + piNo;
+                    }
                 }
             }
         }
@@ -472,6 +480,11 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
                 }
             }
 
+            if (!IsProformaInvoiceCandidateSelectionTableAvailable(conn, null))
+            {
+                return GetMissingSelectionTableMessage();
+            }
+
             List<SqlParameter> parameters = new List<SqlParameter>();
             string inClause = BuildInClause(selectedRegistrations, "@reg", parameters);
 
@@ -524,6 +537,8 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
 
     private void FinalizeProformaInvoiceLock(int scheduleId, int billerOrgCode, int sponsoringOrgCode, List<int> registrations, string paymentMode, SqlTransaction trans, SqlConnection conn)
     {
+        EnsureProformaInvoiceCandidateSelectionTable(conn, trans);
+
         long proformaInvoiceId = GetProformaInvoiceIdForDemandNote(scheduleId, billerOrgCode, trans, conn);
 
         if (proformaInvoiceId == 0)
@@ -645,6 +660,32 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
         }
 
         return 0;
+    }
+
+    private static bool IsProformaInvoiceCandidateSelectionTableAvailable(SqlConnection conn, SqlTransaction trans)
+    {
+        using (SqlCommand cmd = new SqlCommand("SELECT CASE WHEN OBJECT_ID('dbo.ProformaInvoice_CandidateSelection', 'U') IS NULL THEN 0 ELSE 1 END", conn))
+        {
+            if (trans != null)
+            {
+                cmd.Transaction = trans;
+            }
+
+            return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+        }
+    }
+
+    private static void EnsureProformaInvoiceCandidateSelectionTable(SqlConnection conn, SqlTransaction trans)
+    {
+        if (!IsProformaInvoiceCandidateSelectionTableAvailable(conn, trans))
+        {
+            throw new InvalidOperationException(GetMissingSelectionTableMessage());
+        }
+    }
+
+    private static string GetMissingSelectionTableMessage()
+    {
+        return "Database migration missing: table dbo.ProformaInvoice_CandidateSelection is not present. Please execute the Phase-1 DB script on this environment.";
     }
 
     private void EnsureProformaInvoiceGenerated(int scheduleId, int billerOrgCode, int sponsoringOrgCode, SqlTransaction trans, SqlConnection conn)

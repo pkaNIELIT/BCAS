@@ -12,6 +12,9 @@ GO
 
 IF OBJECT_ID('dbo.BCAS_ObjectDefinitionBackup', 'U') IS NULL
 BEGIN
+
+
+
 	CREATE TABLE dbo.BCAS_ObjectDefinitionBackup
 	(
 		BackupID BIGINT IDENTITY(1,1) PRIMARY KEY,
@@ -21,11 +24,18 @@ BEGIN
 		ObjectDefinition NVARCHAR(MAX) NULL,
 		CapturedAt DATETIME NOT NULL CONSTRAINT DF_BCAS_ObjectDef_CapturedAt DEFAULT(GETDATE())
 	);
+
+
+
 END
 GO
 
 IF OBJECT_ID('dbo.BCAS_TableStructureBackup', 'U') IS NULL
 BEGIN
+
+
+
+
 	CREATE TABLE dbo.BCAS_TableStructureBackup
 	(
 		BackupID BIGINT IDENTITY(1,1) PRIMARY KEY,
@@ -40,10 +50,24 @@ BEGIN
 		ColumnDefault NVARCHAR(MAX) NULL,
 		CapturedAt DATETIME NOT NULL CONSTRAINT DF_BCAS_TableStruct_CapturedAt DEFAULT(GETDATE())
 	);
+
+
+
+
 END
 GO
 
+
+
+
+
 DECLARE @BackupTag VARCHAR(100) = 'PHASE1_TO_PHASE7_' + REPLACE(REPLACE(CONVERT(VARCHAR(19), GETDATE(), 120), '-', ''), ':', '');
+
+
+
+
+
+
 
 INSERT INTO dbo.BCAS_ObjectDefinitionBackup (BackupTag, ObjectType, ObjectName, ObjectDefinition)
 SELECT @BackupTag,
@@ -64,6 +88,11 @@ WHERE o.type IN ('P','V','FN','IF','TF','TR')
 	'MarkExamCompletedAndNotify','GetExamPaymentReconciliationReport','ApproveContinueWithoutPayment',
 	'SaveSignedTaxInvoiceFile','updatePayeeOrg','updatePayeeOrgScreeners'
   );
+
+
+
+
+
 
 INSERT INTO dbo.BCAS_TableStructureBackup
 (
@@ -91,11 +120,32 @@ WHERE t.name IN
 );
 GO
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /*====================================================================
  BASELINE PROCEDURES REQUIRED BY BCAS_ProformaInvoice PAGE
  (create/refresh so one-time rollout script is self-sufficient)
 ====================================================================*/
 
+
+
+/*
 IF OBJECT_ID('dbo.GetBCASCourseSchedule', 'P') IS NULL
     EXEC('CREATE PROCEDURE dbo.GetBCASCourseSchedule AS BEGIN SET NOCOUNT ON; END');
 GO
@@ -128,6 +178,9 @@ BEGIN
     ORDER BY som.Organisation_Name;
 END
 GO
+
+
+*/
 
 IF OBJECT_ID('dbo.GetBCASAcceptedCandidates', 'P') IS NULL
     EXEC('CREATE PROCEDURE dbo.GetBCASAcceptedCandidates @Schedule_ID INT, @Organisation_Code INT AS BEGIN SET NOCOUNT ON; END');

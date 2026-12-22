@@ -1,0 +1,256 @@
+BCAS Workflow Discussion
+Saved: 2026-12-22 16:03:49 (+05:30)
+
+== Test Plan / Screens ==
+
+Step 1: Login check
+- Login with a user that has ADMIN or FINANCE plus Payments/Reports access.
+- Confirm top menus visible: Payments, Reports, Masters, according to role.
+
+Step 2: Open PI generation page (Phase 1)
+- Menu path: Payments -> BCAS Generate Demand Note (83)
+- URL: ~/Forms/DetailsForms/BCAS_ProformaInvoice.aspx
+- Verify:
+  1) Schedule selection works
+  2) Candidate selection appears
+  3) Payment mode/PI lock workflow is visible
+  4) PI can be generated and candidate count gets fixed
+
+Step 3: Open Reconciliation page (Phase 2)
+- Menu path: Payments -> BCAS Reconcillation (86)
+- URL: ~/Forms/DetailsForms/BCASReconcillation.aspx
+- Verify:
+  1) Upload accepts xls/xlsx
+  2) PaymentRecords sheet note/validation is shown
+  3) Summary counters show status categories
+  4) Uploaded files audit grid appears for ADMIN/FINANCE
+
+Step 4: Open Course-wise Payment Details (Phase 3)
+- Menu path: Payments -> Course-wise Payment Details (98)
+- URL: ~/Forms/DetailsForms/CourseWisePaymentDetails.aspx
+- Verify:
+  1) Only reconciled-successful rows proceed for verification
+  2) Verify action behaves role-wise (FINANCE read-only)
+  3) Candidate selection does not exceed locked PI count
+  4) Notify button exists: Notify Exam Verified / Completed
+
+Step 5: Open Successful Payments report (Phase 4)
+- Menu path: Reports -> Successful Payments (89)
+- URL: ~/Reports/RepSuccessfullTransactionDetails.aspx
+- Verify:
+  1) Filters present: course/schedule/state/date
+  2) Report columns include PI and status fields
+  3) Excel/PDF export buttons work
+
+Step 6: Open Candidate Detail report (Phase 4)
+- Menu path: Reports -> Candidate Detail Report (88)
+- URL: ~/Reports/ScheduleOrgWiseCandidateDetails.aspx
+- Verify:
+  1) State filter available
+  2) Report data renders with state-aware filtering
+  3) Excel/PDF export still works
+
+Step 7: Open Tax Invoice Upload (Phase 6)
+- Menu path: Payments -> Tax Invoice Upload (101)
+- URL: ~/Forms/DetailsForms/TaxInvoiceUpload.aspx
+- Verify upload gating:
+  1) Invoice upload blocked if PI is not locked
+  2) Invoice upload blocked if reconciliation is not successful
+  3) Invoice upload blocked if exam is not verified/completed
+  4) Invoice upload blocked if candidate count mismatch unless an approval exception exists
+
+Step 8: Open Tax Invoice download pages
+- Masters -> BCAS Tax Invoice Download (96)
+- Reports -> BCAS Tax Invoice Excel Download (97)
+- Verify files are downloadable for allowed roles.
+
+Step 9: Open Nomination pages
+- Nomination -> Nominate Employee (15)
+- Screeners -> Nominate Employee for Screeners (79)
+- Verify:
+  1) Payment-window warning text is shown
+  2) Report Payment Window Issue button is visible
+
+== Actual BCAS process flow ==
+
+Candidate selected
+-> PI / Demand Note generated
+-> PI candidate count locked
+-> Bank payment reconciled
+-> Payment marked successful
+-> Candidates verified
+-> Exam completed / notification
+-> Tax invoice uploaded
+-> Tax invoice downloaded
+-> Nomination process
+
+== 1. Candidate selection and PI generation ==
+
+At Payments -> BCAS Generate Demand Note:
+
+1. Admin/Finance selects a schedule.
+2. Candidates are selected and shown.
+3. Payment mode and PI lock workflow is completed.
+4. PI/Demand Note is generated.
+5. The number of candidates is fixed in the locked PI.
+
+From this point, reconciliation and candidate verification must refer to the locked PI snapshot.
+
+Admin role:
+- Generate and verify the PI.
+
+Finance role:
+- Review/payment-control the PI.
+- Process the bank-side reconciliation.
+
+== 2. Finance uploads the Excel sheet ==
+
+At Payments -> BCAS Reconcillation:
+
+The Excel must have a sheet named exactly PaymentRecords.
+
+Fields used by the system:
+
+BD Ref No - Bank reference.
+Transaction ID - Online transaction identifier.
+Amount - Paid amount received from bank.
+
+Upload process:
+
+1. The system reads each Excel row.
+2. It trims the transaction reference.
+3. It extracts the numeric transaction ID.
+4. It compares the uploaded amount with the expected transaction amount.
+5. It checks whether the transaction exists.
+6. It checks whether the PI is locked.
+7. It checks whether the transaction is already reconciled.
+8. It writes a result for every row.
+
+Example transaction ID conversion:
+20251209-10220990 becomes 10220990.
+
+Possible statuses:
+
+- SUCCESSFUL
+- FAILED
+- REFUND
+- DUPLICATE
+- AMOUNT_MISMATCH
+- UNKNOWN_TRANSACTION
+- ALREADY_RECONCILED
+
+Only reconciled successful payments are usable in later stages.
+
+Actions after upload:
+
+1. Review summary counters.
+2. Investigate mismatches or unknown transactions.
+3. Correct the bank file and upload again if needed.
+4. Confirm successful reconciliation count.
+
+== 3. Course-wise Payment Details ==
+
+At Payments -> Course-wise Payment Details:
+
+1. The system displays only payments linked to a locked PI.
+2. Only reconciled successful payments proceed.
+3. Authorized users verify exam details and select candidates.
+4. Selected candidate count cannot exceed the locked PI candidate count.
+5. FINANCE can view but cannot change verification status.
+6. Other authorized roles can mark VERIFIED or PENDING.
+7. Notify Exam Verified / Completed records the completion notification.
+
+Admin should:
+- Verify candidates.
+- Confirm candidate count.
+- Notify exam verification/completion.
+
+Finance should:
+- View reconciled payments.
+- Confirm selected candidate details.
+- Not modify verification status.
+
+== 4. Successful Payments report ==
+
+At Reports -> Successful Payments:
+
+This report shows reconciled successful payment and PI details.
+
+Filters:
+- Course
+- Schedule
+- State
+- Date
+
+Use:
+- Confirm successful payments.
+- Verify linked PI information.
+- Export to Excel or PDF.
+- Reconcile bank/payment totals with BCAS records.
+
+== 5. Candidate Detail report ==
+
+At Reports -> Candidate Detail Report:
+
+Use:
+- Review candidate names and details.
+- Filter by state and schedule.
+- Compare candidate list with PI and verification records.
+- Export to Excel or PDF.
+
+== 6. Tax Invoice Upload ==
+
+At Payments -> Tax Invoice Upload:
+
+Upload is allowed only when:
+
+1. PI is locked.
+2. Payment reconciliation is successful.
+3. Exam is verified or completed.
+4. Verified candidate count matches locked PI candidate count.
+
+A valid approved exception may allow a count mismatch.
+
+Finance/Admin actions:
+- Upload the invoice PDF.
+- Verify the transaction and invoice status.
+- Keep the invoice linked to the correct transaction.
+
+== 7. Tax Invoice download ==
+
+After invoice upload:
+
+- Masters -> BCAS Tax Invoice Download
+- Reports -> BCAS Tax Invoice Excel Download
+
+Use:
+- Download PDF tax invoices.
+- Download invoice Excel reports.
+- Deliver/print invoices for finance or accounts records.
+
+Role authorization controls access and download.
+
+== 8. Nomination stage ==
+
+At:
+
+- Nomination -> Nominate Employee
+- Screeners -> Nominate Employee for Screeners
+
+Before nomination:
+
+1. Check the payment-window warning.
+2. Verify the schedule payment last date.
+3. If scheduling/payment overlap is found, use Report Payment Window Issue.
+
+== Final expected state ==
+
+PI generated and locked
+-> Payment reconciled successfully
+-> Candidates verified
+-> Candidate count confirmed
+-> Exam completed
+-> Tax invoice uploaded
+-> Tax invoice available for download
+-> Nomination completed, if applicable
+ 

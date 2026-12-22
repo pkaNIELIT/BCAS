@@ -1,4 +1,5 @@
-﻿<%@ Page Language="C#" MasterPageFile="~/MasterPage.master" AutoEventWireup="true" CodeFile="BCASReconcillation.aspx.cs" Inherits="Forms_DetailsForms_BCASReconcillation" Culture="en-GB" Title="BCAS Reconcillation" %>
+﻿
+<%@ Page Language="C#" MasterPageFile="~/MasterPage.master" AutoEventWireup="true" CodeFile="BCASReconcillation.aspx.cs" Inherits="Forms_DetailsForms_BCASReconcillation" Culture="en-GB" Title="BCAS Reconcillation" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
     
@@ -104,6 +105,8 @@ function ValidateFormFields() {
                 <%-- [PHASE 2 | ITEM B] Accepted template details for reconciliation uploads. --%>
                 <br />
                 <asp:Label ID="lblAcceptedFormat" runat="server" ForeColor="#333333" Text="Accepted sheet: PaymentRecords. Required columns include BD Ref No, Transaction ID and Amount. Max size: 10 MB."></asp:Label>
+                <br />
+                <asp:Button ID="btnDownloadSample" runat="server" Text="Download Sample Excel" OnClick="btnDownloadSample_Click" />
             </td>
     </tr>
 
