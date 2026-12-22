@@ -33,33 +33,30 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
 
     private void BindSchedulesAndOrganisations()
     {
-        using (DataTable dt = objBCAS.getBCASCourseSchedule())
-        {
-            if (dt.Rows.Count > 0)
-            {
-                ddlSchedule.DataSource = dt;
-                ddlSchedule.DataTextField = "Course_Schedule";
-                ddlSchedule.DataValueField = "Schedule_ID";
-                ddlSchedule.DataBind();
-            }
-        }
-
         using (DataSet dtOrg = TYP_PAYEE_ORGANISATION_MASTER.GetAllPayee_Organisation_Master())
         {
-            if (dtOrg.Tables[0].Rows.Count > 0)
+            if (dtOrg.Tables.Count > 0 && dtOrg.Tables[0].Rows.Count > 0)
             {
                 ddlBillerOrganisation.DataSource = dtOrg;
                 ddlBillerOrganisation.DataValueField = "Payee_Organisation_Code";
                 ddlBillerOrganisation.DataTextField = "Payee_Organisation_Name";
                 ddlBillerOrganisation.DataBind();
-
-                string userOrg = Convert.ToString(Session["UserOrg"]);
-                if (ddlBillerOrganisation.Items.FindByValue(userOrg) != null)
-                {
-                    ddlBillerOrganisation.SelectedValue = userOrg;
-                }
             }
         }
+
+        string userOrg = Convert.ToString(Session["UserOrg"]).Trim();
+        if (userOrg != "0" && ddlBillerOrganisation.Items.FindByValue(userOrg) != null)
+        {
+            ddlBillerOrganisation.SelectedValue = userOrg;
+            ddlBillerOrganisation.Enabled = false;
+        }
+        else
+        {
+            ddlBillerOrganisation.Enabled = true;
+            lblerror.Text = "Please select Payee Organisation.";
+        }
+
+        BindCourseSchedules();
 
         using (DataTable dtOrg = objBCAS.getGetAllOrganisation())
         {
@@ -71,6 +68,34 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
                 ddlOrganisation.DataBind();
             }
         }
+    }
+
+    private void BindCourseSchedules()
+    {
+        ddlSchedule.Items.Clear();
+        ddlSchedule.Items.Add(new ListItem("-Select Course Schedule-", "0"));
+
+        int payeeOrganisation;
+        if (!Int32.TryParse(ddlBillerOrganisation.SelectedValue, out payeeOrganisation) || payeeOrganisation <= 0)
+        {
+            ddlSchedule.Enabled = false;
+            return;
+        }
+
+        ddlSchedule.Enabled = true;
+
+        using (DataTable dt = objBCAS.getBCASCourseSchedule())
+        {
+            if (dt.Rows.Count > 0)
+            {
+                ddlSchedule.DataSource = dt;
+                ddlSchedule.DataTextField = "Course_Schedule";
+                ddlSchedule.DataValueField = "Schedule_ID";
+                ddlSchedule.DataBind();
+            }
+        }
+
+        ddlSchedule.SelectedValue = "0";
     }
 
     private void ShowMessage(int count)
@@ -92,6 +117,14 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
         if (scheduleID <= 0)
         {
             gvAll.Visible = false;
+            return;
+        }
+
+        // Do not list candidates of all organisations when no payee is selected.
+        if (organisation <= 0)
+        {
+            gvAll.Visible = false;
+            lblerror.Text = "Please select Payee Organisation.";
             return;
         }
 
@@ -329,6 +362,8 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
 
         int scheduleId = Convert.ToInt32(ddlSchedule.SelectedValue);
         int billerOrgCode = Convert.ToInt32(ddlBillerOrganisation.SelectedValue);
+        int sponsoringOrgCode = 0;
+        Int32.TryParse(ddlOrganisation.SelectedValue, out sponsoringOrgCode);
 
         string validationError = ValidateSelectionAgainstServer(scheduleId, billerOrgCode, selectedRegistrations);
         if (validationError.Length > 0)
@@ -361,7 +396,7 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
                         UpdateCanData(registration, scheduleId, DemandNoteId, trans, conn);
                     }
 
-                    FinalizeProformaInvoiceLock(scheduleId, billerOrgCode, selectedRegistrations, ddlPaymentMode.SelectedValue.Trim(), trans, conn);
+                    FinalizeProformaInvoiceLock(scheduleId, billerOrgCode, sponsoringOrgCode, selectedRegistrations, ddlPaymentMode.SelectedValue.Trim(), trans, conn);
 
                     trans.Commit();
                     ShowMessage(selectedRegistrations.Count);
@@ -487,25 +522,20 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
         return clause.ToString();
     }
 
-    private void FinalizeProformaInvoiceLock(int scheduleId, int billerOrgCode, List<int> registrations, string paymentMode, SqlTransaction trans, SqlConnection conn)
+    private void FinalizeProformaInvoiceLock(int scheduleId, int billerOrgCode, int sponsoringOrgCode, List<int> registrations, string paymentMode, SqlTransaction trans, SqlConnection conn)
     {
-        long proformaInvoiceId;
-        using (SqlCommand cmd = new SqlCommand(@"
-            SELECT TOP 1 ID
-            FROM dbo.Proforma_Invoice
-            WHERE DemandNoteId = @DemandNoteId
-              AND Schedule_ID = @Schedule_ID
-            ORDER BY ID DESC", conn, trans))
-        {
-            cmd.Parameters.AddWithValue("@DemandNoteId", DemandNoteId);
-            cmd.Parameters.AddWithValue("@Schedule_ID", scheduleId);
-            object idValue = cmd.ExecuteScalar();
-            if (idValue == null || idValue == DBNull.Value)
-            {
-                throw new InvalidOperationException("Generated PI record was not found for locking.");
-            }
+        long proformaInvoiceId = GetProformaInvoiceIdForDemandNote(scheduleId, billerOrgCode, trans, conn);
 
-            proformaInvoiceId = Convert.ToInt64(idValue);
+        if (proformaInvoiceId == 0)
+        {
+            // Some DB setups create demand note first and PI row through GenerateProformaInvoice.
+            EnsureProformaInvoiceGenerated(scheduleId, billerOrgCode, sponsoringOrgCode, trans, conn);
+            proformaInvoiceId = GetProformaInvoiceIdForDemandNote(scheduleId, billerOrgCode, trans, conn);
+        }
+
+        if (proformaInvoiceId == 0)
+        {
+            throw new InvalidOperationException("Generated PI record was not found for locking. Please verify GenerateProformaInvoice procedure output for this demand note.");
         }
 
         string currentUser = Convert.ToString(Session["UserId"]);
@@ -522,7 +552,11 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
             cmd.Parameters.AddWithValue("@PaymentMode", paymentMode);
             cmd.Parameters.AddWithValue("@LockedBy", currentUser);
             cmd.Parameters.AddWithValue("@PI_ID", proformaInvoiceId);
-            cmd.ExecuteNonQuery();
+            int affected = cmd.ExecuteNonQuery();
+            if (affected <= 0)
+            {
+                throw new InvalidOperationException("PI lock update failed for PI ID " + proformaInvoiceId + ".");
+            }
         }
 
         foreach (int registration in registrations)
@@ -569,6 +603,64 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
                 cmd.Parameters.AddWithValue("@UpdatedBy", currentUser);
                 cmd.ExecuteNonQuery();
             }
+        }
+    }
+
+    private long GetProformaInvoiceIdForDemandNote(int scheduleId, int billerOrgCode, SqlTransaction trans, SqlConnection conn)
+    {
+        // Primary match: DemandNote + Schedule.
+        using (SqlCommand cmd = new SqlCommand(@"
+            SELECT TOP 1 ID
+            FROM dbo.Proforma_Invoice
+            WHERE DemandNoteId = @DemandNoteId
+              AND Schedule_ID = @Schedule_ID
+            ORDER BY ID DESC", conn, trans))
+        {
+            cmd.Parameters.AddWithValue("@DemandNoteId", DemandNoteId);
+            cmd.Parameters.AddWithValue("@Schedule_ID", scheduleId);
+            object idValue = cmd.ExecuteScalar();
+            if (idValue != null && idValue != DBNull.Value)
+            {
+                return Convert.ToInt64(idValue);
+            }
+        }
+
+        // Fallback: latest unlocked PI for same schedule + payee in current flow.
+        using (SqlCommand cmd = new SqlCommand(@"
+            SELECT TOP 1 ID
+            FROM dbo.Proforma_Invoice
+            WHERE Schedule_ID = @Schedule_ID
+              AND ISNULL(Payee_OrgCode, 0) = @Payee_OrgCode
+              AND ISNULL(IsLocked, 0) = 0
+              AND ISNULL(PIStatus, 'GENERATED') IN ('DRAFT', 'GENERATED')
+            ORDER BY ID DESC", conn, trans))
+        {
+            cmd.Parameters.AddWithValue("@Schedule_ID", scheduleId);
+            cmd.Parameters.AddWithValue("@Payee_OrgCode", billerOrgCode);
+            object idValue = cmd.ExecuteScalar();
+            if (idValue != null && idValue != DBNull.Value)
+            {
+                return Convert.ToInt64(idValue);
+            }
+        }
+
+        return 0;
+    }
+
+    private void EnsureProformaInvoiceGenerated(int scheduleId, int billerOrgCode, int sponsoringOrgCode, SqlTransaction trans, SqlConnection conn)
+    {
+        int effectiveSponsoringOrg = sponsoringOrgCode > 0 ? sponsoringOrgCode : billerOrgCode;
+
+        using (SqlCommand cmd = new SqlCommand("GenerateProformaInvoice", conn, trans))
+        {
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@spOrgCode", effectiveSponsoringOrg);
+            cmd.Parameters.AddWithValue("@Schedule_ID", scheduleId);
+            cmd.Parameters.AddWithValue("@PayeeOrgCode", billerOrgCode);
+            cmd.Parameters.AddWithValue("@DemandNoteid", DemandNoteId);
+            cmd.Parameters.AddWithValue("@ServiceID", "BCAS01");
+            cmd.Parameters.AddWithValue("@Created_By", Convert.ToString(HttpContext.Current.Session["UserId"]));
+            cmd.ExecuteNonQuery();
         }
     }
 
@@ -629,8 +721,15 @@ public partial class Forms_DetailsForms_BCAS_ProformaInvoice : System.Web.UI.Pag
 
     protected void ddlSchedule_SelectedIndexChanged(object sender, EventArgs e)
     {
-        BindGrid();
         lblerror.Text = string.Empty;
+        BindGrid();
+    }
+
+    protected void ddlBillerOrganisation_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        lblerror.Text = string.Empty;
+        gvAll.Visible = false;
+        BindCourseSchedules();
     }
 
     protected void ddlOrganisation_SelectedIndexChanged(object sender, EventArgs e)

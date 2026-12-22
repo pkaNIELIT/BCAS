@@ -1,0 +1,101 @@
+PI Candidate Finalisation (Phase 1) - Local Check + Live Handover
+===============================================================
+
+Scope you asked for
+-------------------
+Task: "Check candidate selection at PI generation. Organisations must finalise candidates at this stage, so add the option if it isn't there."
+
+This is implemented in BCAS_ProformaInvoice page + Phase 1 SQL objects.
+
+
+1) LOCAL TEST STEPS (step-by-step)
+---------------------------ye-------
+Pre-check
+1. Ensure local DB has run the SQL script section for Phase 1 (from Phase1_to_Phase7_Final.sql).
+2. Start application and login with user having access to menu:
+   - Menu 83: BCAS Generate Demand Note
+   - URL: ~/Forms/DetailsForms/BCAS_ProformaInvoice.aspx
+
+Test flow A: option presence and mandatory behavior
+3. Open BCAS Generate Demand Note page.
+4. Select Schedule + Biller Organisation.
+5. Confirm Payment Mode dropdown is visible (PREPAID / LATE_PAYMENT).
+6. Click Generate PI without selecting payment mode.
+   Expected: validation error for payment mode.
+7. Select payment mode, but keep candidate selection zero.
+   Expected: PI generation blocked with "select at least one candidate" type error.
+
+Test flow B: finalise candidate selection lock
+8. Select candidates (example 3).
+9. Click Generate PI.
+   Expected: confirmation popup:
+   "PI will be finalised for N candidates. Changes will not be allowed after confirmation."
+10. Confirm generation.
+11. Expected after success:
+	- PI created and status set LOCKED.
+	- Selected candidates snapshotted.
+	- Candidate edit/remove/count change blocked for this PI.
+
+Test flow C: duplicate/locked candidate behavior
+12. Reopen same schedule/org and try selecting candidates already locked in previous PI.
+	Expected: those rows shown as locked / not selectable.
+
+DB verification queries
+13. Run these checks in SQL:
+
+   -- latest PI lock info
+   SELECT TOP 20 ID, ProformaInvoiceNo, Schedule_ID, Payee_OrgCode,
+		  PaymentMode, IsLocked, LockedAt, LockedBy, PIStatus, NoOfCandidates
+   FROM dbo.Proforma_Invoice
+   ORDER BY ID DESC;
+
+   -- candidate snapshot for PI
+   SELECT TOP 200 *
+   FROM dbo.ProformaInvoice_CandidateSelection
+   ORDER BY ID DESC;
+
+   -- count match check
+   -- replace @PI with actual PI ID
+   DECLARE @PI INT = 0;
+   SELECT
+	  (SELECT NoOfCandidates FROM dbo.Proforma_Invoice WHERE ID=@PI) AS PI_Count,
+	  (SELECT COUNT(*) FROM dbo.ProformaInvoice_CandidateSelection WHERE ProformaInvoiceID=@PI) AS Snapshot_Count;
+
+Expected: PI_Count = Snapshot_Count.
+
+
+2) WHAT TO SEND FOR LIVE SERVER
+-------------------------------
+A) Application page files (deploy these two)
+1. BCASApplication/Forms/DetailsForms/BCAS_ProformaInvoice.aspx
+2. BCASApplication/Forms/DetailsForms/BCAS_ProformaInvoice.aspx.cs
+
+B) SQL script (run on live DB)
+3. session-state/files/Phase1_to_Phase7_Final.sql
+   - For this specific task, Phase 1 part is required.
+   - Safe approach: execute the full script once in controlled release window.
+   - Script includes backup-capture section at top.
+
+If DBA wants phase-only extraction:
+- Use section under heading:
+  "PHASE 1: PI CANDIDATE LOCKING"
+  from Phase1_to_Phase7_Final.sql.
+
+
+Minimum go-live checklist
+-------------------------
+1. Take full DB backup (outside script, DBA standard backup).
+2. Run SQL script in staging first, then production.
+3. Deploy the 2 page files.
+4. Recycle app pool / restart site.
+5. Run Test flow A/B/C above on production with one controlled schedule.
+6. Keep rollback ready (DB backup + pre-release page files).
+
+
+Quick answer to "where likely mistake was"
+-------------------------------------------
+Most common misses are:
+- SQL phase not executed, so lock/snapshot objects/columns missing.
+- Page deployed without code-behind (or vice versa).
+- Testing from wrong menu/role or wrong schedule/org combination.
+- Trying to verify on already old PI rows created before lock feature rollout.

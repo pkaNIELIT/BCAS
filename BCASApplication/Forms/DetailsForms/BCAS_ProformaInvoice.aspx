@@ -26,24 +26,25 @@
             </script>--%>
     <script type="text/javascript">
 
+        /** @param {HTMLInputElement} objRef */
         function Check_Click(objRef) {
             //Get the Row based on checkbox
             var row = objRef.parentNode.parentNode;
 
             //Get the reference of GridView
-            var GridView = row.parentNode;
+            var gridView = row.parentNode;
 
             //Get all input elements in Gridview
-            var inputList = GridView.getElementsByTagName("input");
+            /** @type {NodeListOf<HTMLInputElement>} */
+            var inputList = gridView.getElementsByTagName("input");
+            /** @type {HTMLInputElement} */
+            var headerCheckBox = inputList[0];
+            var checked = true;
 
             for (var i = 0; i < inputList.length; i++) {
-                //The First element is the Header Checkbox
-                var headerCheckBox = inputList[0];
-
                 //Based on all or none checkboxes
                 //are checked check/uncheck Header Checkbox
-                var checked = true;
-                if (inputList[i].type == "checkbox" && inputList[i] != headerCheckBox) {
+                if (inputList[i].type === "checkbox" && inputList[i] !== headerCheckBox) {
                     if (!inputList[i].checked) {
                         checked = false;
                         break;
@@ -53,17 +54,20 @@
             headerCheckBox.checked = checked;
 
         }
+
+        /** @param {HTMLInputElement} objRef */
         function checkAll(objRef) {
-            var GridView = objRef.parentNode.parentNode.parentNode;
-            var inputList = GridView.getElementsByTagName("input");
+            var gridView = objRef.parentNode.parentNode.parentNode;
+            /** @type {NodeListOf<HTMLInputElement>} */
+            var inputList = gridView.getElementsByTagName("input");
             for (var i = 0; i < inputList.length; i++) {
                 var row = inputList[i].parentNode.parentNode;
-                if (inputList[i].type == "checkbox" && objRef != inputList[i]) {
+                if (inputList[i].type === "checkbox" && objRef !== inputList[i]) {
                     if (objRef.checked) {
                         inputList[i].checked = true;
                     }
                     else {
-                        if (row.rowIndex % 2 == 0) {
+                        if (row.rowIndex % 2 === 0) {
                             row.style.backgroundColor = "#C2D69B";
                         }
                         else {
@@ -79,27 +83,61 @@
 
     <script type="text/javascript">
         function ConfirmDelete() {
-            var count = 0;
+            /** @type {HTMLSelectElement | null} */
+            var paymentMode = document.getElementById("<%=ddlPaymentMode.ClientID%>");
+            if (!paymentMode || paymentMode.value.replace(/^\s+|\s+$/g, "") === "") {
+                alert("Please select Payment Mode.");
+                return false;
+            }
+
+            /** @type {HTMLSelectElement | null} */
+            var payee = document.getElementById("<%=ddlBillerOrganisation.ClientID%>");
+            if (!payee || payee.value === "0") {
+                alert("Please select Payee Organisation.");
+                return false;
+            }
+
+            /** @type {HTMLSelectElement | null} */
+            var schedule = document.getElementById("<%=ddlSchedule.ClientID%>");
+            if (!schedule || schedule.value === "0") {
+                alert("Please select Course Schedule.");
+                return false;
+            }
+
+            /** @type {HTMLElement | null} */
             var gv = document.getElementById("<%=gvAll.ClientID%>");
             if (!gv) {
                 alert("No records available.");
                 return false;
             }
 
+            var selectableCount = 0;
+            var selectedCount = 0;
+            /** @type {NodeListOf<HTMLInputElement>} */
             var chk = gv.getElementsByTagName("input");
             for (var i = 0; i < chk.length; i++) {
-                if (chk[i].type === "checkbox" && chk[i].checked && chk[i].id.indexOf("chkAll") === -1 && !chk[i].disabled) {
-                    count++;
+                if (chk[i].type === "checkbox" && chk[i].id.indexOf("chkAll") === -1) {
+                    if (!chk[i].disabled) {
+                        selectableCount++;
+                        if (chk[i].checked) {
+                            selectedCount++;
+                        }
+                    }
                 }
             }
 
-            if (count === 0) {
+            if (selectableCount === 0) {
+                alert("No selectable candidates available for PI generation.");
+                return false;
+            }
+
+            if (selectedCount === 0) {
                 alert("No candidates selected for PI generation.");
                 return false;
             }
 
             // [PHASE 1 | ITEM A.8] Final lock confirmation text requested in the plan.
-            return confirm("PI will be finalised for " + count + " candidates. Changes will not be allowed after confirmation.");
+            return confirm("PI will be finalised for " + selectedCount + " candidates. Changes will not be allowed after confirmation.");
         }
     </script>
 
@@ -123,6 +161,20 @@
             <td width="30%" colspan="2" style="width: 100%">
                 <table width="65%" align="center" border="2">
                     <tr align="left">
+                        <td width="30%" style="margin-left: 80px">
+                            <asp:Label ID="lblBillerOrg" runat="server" Text="Payee Organisation"></asp:Label>
+                        </td>
+                        <td width="70%">
+                            <asp:DropDownList ID="ddlBillerOrganisation" runat="server" Width="535px" DataTextField="Organisation_Name"
+                                DataValueField="Organisation_Code"
+                                AutoPostBack="True"
+                                OnSelectedIndexChanged="ddlBillerOrganisation_SelectedIndexChanged"
+                                AppendDataBoundItems="True" Enabled="false">
+                                <asp:ListItem Value="0">Select Biller Organisation</asp:ListItem>
+                            </asp:DropDownList>
+                        </td>
+                    </tr>
+                    <tr align="left">
                         <td width="30%">
                             <asp:Label ID="lblCourseSchedule" runat="server" Text="Course Schedule"></asp:Label>
                         </td>
@@ -145,20 +197,6 @@
                                 OnSelectedIndexChanged="ddlOrganisation_SelectedIndexChanged"
                                 AppendDataBoundItems="True" Enabled="false" Visible="False">
                                 <asp:ListItem Value="0">Select Sponsoring Organisation</asp:ListItem>
-                            </asp:DropDownList>
-                        </td>
-                    </tr>
-                    <tr align="left">
-                        <td width="30%" style="margin-left: 80px">
-                            <asp:Label ID="lblBillerOrg" runat="server" Text="Payee Organisation"></asp:Label>
-                        </td>
-                        <td width="70%">
-                            <asp:DropDownList ID="ddlBillerOrganisation" runat="server" Width="535px" DataTextField="Organisation_Name"
-                                DataValueField="Organisation_Code"
-                                AutoPostBack="True"
-                                OnSelectedIndexChanged="ddlOrganisation_SelectedIndexChanged"
-                                AppendDataBoundItems="True" Enabled="false">
-                                <asp:ListItem Value="0">Select Biller Organisation</asp:ListItem>
                             </asp:DropDownList>
                         </td>
                     </tr>

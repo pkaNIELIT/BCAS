@@ -1,0 +1,129 @@
+BCAS Page to Stored Procedure Mapping (DBA Handover)
+===================================================
+
+Purpose
+-------
+This file maps each updated page/class file to the stored procedures it depends on,
+and confirms whether those procedures are included in backup/prerequisite checks
+inside:
+D:\BCAS\BCAS\session-state\files\Phase1_to_Phase7_Final.sql
+
+
+A) UPDATED PAGES / CLASSES -> STORED PROCEDURES USED
+----------------------------------------------------
+
+1) BCASApplication/Forms/DetailsForms/BCAS_ProformaInvoice.aspx.cs
+   - PaymentLastDate
+   - InsertDemandNote
+   - UpdateCandDemandNote
+   - (table write logic for lock/snapshot done inline SQL in code-behind)
+
+2) BCASClassLibrary/TYP_BCAS_Approval.cs (called by BCAS_ProformaInvoice and other pages)
+   - GetBCASCourseSchedule
+   - GetBCASAcceptedCandidates
+   - GetAllOrganisation
+
+2b) BCASClassLibrary/TYP_PAYEE_ORGANISATION_MASTER.cs (called by BCAS_ProformaInvoice)
+   - GetAllPayee_Organisation_Master
+
+3) BCASApplication/Forms/DetailsForms/BCASReconcillation.aspx.cs
+   - UpdateCandidatesPaymentStatus
+
+4) BCASApplication/Forms/DetailsForms/CourseWisePaymentDetails.aspx.cs
+   - VerifyExamDetailsFromReconciledPayment
+   - MarkExamCompletedAndNotify
+   - (also uses inline SQL reads from Online_Transaction / Proforma_Invoice / PaymentReconciliationDetail)
+
+5) BCASApplication/Reports/RepSuccessfullTransactionDetails.aspx.cs
+   - repSuccessfullTransactionDetails
+
+6) BCASApplication/Reports/ScheduleOrgWiseCandidateDetails.aspx.cs
+   - repCandidatesDataWithPayment
+
+7) BCASApplication/Forms/DetailsForms/TaxInvoiceUpload.aspx.cs
+   - GetCourseWisePaymentDetails
+   - SaveSignedTaxInvoiceFile
+
+8) BCASApplication/Forms/DetailsForms/NominationEntryBySO.aspx.cs
+   - updatePayeeOrg
+
+9) BCASApplication/Forms/DetailsForms/NominationEntryBySOScreeners.aspx.cs
+   - updatePayeeOrgScreeners
+
+
+B) STORED PROCEDURES NOW COVERED IN FINAL SQL SCRIPT
+-----------------------------------------------------
+
+The following procedures are included in the backup capture and prerequisite check
+sections of Phase1_to_Phase7_Final.sql:
+
+- GetBCASCourseSchedule
+- GetBCASAcceptedCandidates
+- GetAllOrganisation
+- GetAllPayee_Organisation_Master
+- PaymentLastDate
+- InsertDemandNote
+- UpdateCandDemandNote
+- UpdateCandidatesPaymentStatus
+- GetCourseWisePaymentDetails
+- repSuccessfullTransactionDetails
+- repCandidatesDataWithPayment
+- SaveSignedTaxInvoiceFile
+- updatePayeeOrg
+- updatePayeeOrgScreeners
+
+Additionally included (phase-added/new flow procedures):
+- FinalizeProformaInvoiceCandidateSelection
+- GetLockedProformaInvoiceCandidates
+- GetPaymentReconciliationSummary
+- GetReconciledSuccessfulPayments
+- VerifyExamDetailsFromReconciledPayment
+- MarkExamCompletedAndNotify
+- GetExamPaymentReconciliationReport
+- ApproveContinueWithoutPayment
+
+
+C) DBA EXECUTION NOTES
+----------------------
+
+1. Run this script once:
+   D:\BCAS\BCAS\session-state\files\Phase1_to_Phase7_Final.sql
+
+2. Script behavior:
+   - Captures current object definitions and table structures into backup tables.
+   - Validates prerequisite procedures exist.
+   - Applies phase 1-7 schema/procedure additions/changes.
+
+3. If script fails at prerequisite check:
+   - Error message lists missing procedure names.
+   - Create/restore those procedures first, then rerun script.
+
+4. After execution, verify backups:
+   - dbo.BCAS_ObjectDefinitionBackup
+   - dbo.BCAS_TableStructureBackup
+
+
+D) QUICK VALIDATION QUERIES (POST DEPLOY)
+------------------------------------------
+
+-- Confirm required procedures exist
+SELECT name
+FROM sys.procedures
+WHERE name IN
+(
+ 'GetBCASCourseSchedule','GetBCASAcceptedCandidates','GetAllOrganisation','GetAllPayee_Organisation_Master','PaymentLastDate','InsertDemandNote','UpdateCandDemandNote',
+ 'UpdateCandidatesPaymentStatus','GetCourseWisePaymentDetails','repSuccessfullTransactionDetails',
+ 'repCandidatesDataWithPayment','SaveSignedTaxInvoiceFile','updatePayeeOrg','updatePayeeOrgScreeners'
+)
+ORDER BY name;
+
+-- Check new phase procedures
+SELECT name
+FROM sys.procedures
+WHERE name IN
+(
+ 'FinalizeProformaInvoiceCandidateSelection','GetLockedProformaInvoiceCandidates','GetPaymentReconciliationSummary',
+ 'GetReconciledSuccessfulPayments','VerifyExamDetailsFromReconciledPayment','MarkExamCompletedAndNotify',
+ 'GetExamPaymentReconciliationReport','ApproveContinueWithoutPayment'
+)
+ORDER BY name;
